@@ -113,8 +113,9 @@ function beginTurn(g: Game, present: Set<string>) {
   const players = active(g);
   if (players.length < 2) return void (g.phase = "final");
   const here = players.some((p) => present.has(p.id)) ? players.filter((p) => present.has(p.id)) : players;
-  // Players who are away do not hold up the round; they get their turn if they return in time.
-  const waiting = here.filter((p) => !g.judged.includes(p.id));
+  // Players who are away go last. They are still called, because a locked phone is not a goodbye.
+  const todo = (list: Player[]) => list.filter((p) => !g.judged.includes(p.id));
+  const waiting = todo(here).length ? todo(here) : todo(players);
   if (!waiting.length) {
     // The round is over: the scores first, then next() starts a new round.
     return void (g.phase = g.rounds !== null && g.round >= g.rounds ? "final" : "standings");
@@ -183,6 +184,10 @@ export function waitingFor(g: Game, present: Set<string>): string[] {
 
 export const hasResult = (g: Game) => !!currentTurn(g)?.entries.some((e) => e.status === "done");
 
+/** Nothing works, for example because the image service is down or refuses the photo. */
+export const allFailed = (g: Game, ids: string[]) =>
+  ids.every((id) => currentTurn(g)?.entries.find((e) => e.playerId === id)?.status === "failed");
+
 function checkAllDone(g: Game, present = new Set(g.players.map((p) => p.id))) {
   const turn = currentTurn(g);
   if (!turn || g.phase !== "prompting" || !hasResult(g) || waitingFor(g, present).length) return false;
@@ -215,10 +220,12 @@ export function stopWaiting(g: Game, present: Set<string>) {
   if (g.phase === "photo") {
     const others = new Set([...present].filter((id) => id !== turn.judgeId));
     beginTurn(g, others);
-    // Later in the round they can still have their turn.
-    g.judged = g.judged.filter((id) => id !== turn.judgeId);
+    // Later in the round they can still have their turn, unless only people who are away remain:
+    // those would be called in turns forever.
+    if (others.has(g.turns.at(-1)!.judgeId)) g.judged = g.judged.filter((id) => id !== turn.judgeId);
   } else if (g.phase === "prompting") {
     if (hasResult(g)) beginJudging(g, turn);
+    else beginTurn(g, present);
   } else if (g.phase === "judging") {
     const results = turn.entries.filter((e) => turn.order.includes(e.id));
     const most = Math.max(...results.map((e) => e.likes?.length ?? 0));

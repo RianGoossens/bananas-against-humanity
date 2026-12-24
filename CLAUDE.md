@@ -22,7 +22,7 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - Results are anonymous and shuffled until the judge has chosen.
 - Ties share a rank.
 - After Start nobody needs the laptop (`server/flow.ts`). Its menu is only a backup.
-  - Someone gone for 60 s is left out: another judge is chosen, or the finished images go on. If the judge leaves while choosing, the likes decide. They can come back at any time.
+  - Someone gone for 60 s is left out: another judge is chosen, or the finished images go on. Players who are away are called as judge last, and get 60 s to return. If the judge leaves while choosing, the likes decide. They can come back at any time.
   - After 60 s in a phase, a majority of the others can vote to stop waiting for someone who is still connected.
   - The result goes on when everyone taps "Verder", or after 40 s; the standings after 20 s. In an infinite game a majority can vote to stop.
   - When nobody is connected, the game pauses. After that everyone again gets 60 s to come back.
@@ -39,7 +39,7 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 
 Commands: `bun install`, `bun start`, `bun run mock` (free fake images), `bun run dev` (reloads), `bun test`, `bun run typecheck`. `NEW_GAME=1 bun start` ignores the saved game; `PUBLIC_URL` sets a tunnel address for the QR code.
 
-Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop), `client/phone.tsx`, `client/net.ts`, `client/sounds.ts` (synthesised effects, laptop only), `client/announcer.ts` (voice clips), `client/particles.ts` (canvas engine), `client/effects.ts` (when they fire); `server/accounts.ts`, `server/voice.ts`; `assets/voice/` (committed lines); `shared/types.ts`; `data/` (gitignored).
+Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop, `index.html`), `client/phone.tsx` (`speel.html`, without the sound code), `client/net.ts`, `client/sounds.ts` (synthesised effects, laptop only), `client/announcer.ts` (voice clips), `client/particles.ts` (canvas engine), `client/effects.ts` (when they fire); `server/accounts.ts`, `server/voice.ts`; `assets/voice/` (committed lines); `shared/types.ts`; `data/` (gitignored).
 
 ## Architecture rules
 

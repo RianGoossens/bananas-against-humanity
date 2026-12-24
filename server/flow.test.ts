@@ -73,3 +73,42 @@ test("standings go on by themselves, and an infinite game can stop there", () =>
   flow.step(g);
   expect([g.phase, g.round]).toEqual(["photo", 2]);
 });
+
+test("a locked phone does not cost someone their turn as judge", () => {
+  const { g, ps, flow, set } = setup();
+  const [an, bo, cas, dirk] = ps as [G.Player, G.Player, G.Player, G.Player];
+  for (let i = 0; i < 3; i++) {
+    const t = submitAll(g);
+    if (i === 2) set(an, bo, cas);
+    at(i === 2 ? 100 : 0);
+    G.pick(g, t.judgeId, t.order[0]!);
+    for (const p of ps) flow.vote(g, "ready", p.id);
+    flow.step(g);
+  }
+  expect(g.phase).toBe("photo");
+  expect(G.currentTurn(g)!.judgeId).toBe(dirk.id);
+  at(150);
+  expect(flow.step(g)).toBe(null);
+  set(...ps);
+  at(300);
+  expect(flow.step(g)).toBe(null);
+  G.setPhoto(g, dirk.id, "p.jpg");
+  expect(g.phase).toBe("prompting");
+});
+
+test("when every image fails the judge can move on from their phone", () => {
+  const { g, ps, flow } = setup();
+  const t = G.currentTurn(g)!;
+  G.setPhoto(g, t.judgeId, "p.jpg");
+  flow.step(g);
+  const fail = (id: string) => G.finishEntry(g, G.submitPrompt(g, id, "x")!.id, 1, { error: "nee" });
+  fail(ps[1]!.id);
+  fail(ps[2]!.id);
+  at(61);
+  expect(flow.view(g, "skip", t.judgeId)).toBe(null); // someone is still typing
+  fail(ps[3]!.id);
+  expect(flow.view(g, "skip", t.judgeId)?.needed).toBe(1);
+  flow.vote(g, "skip", t.judgeId);
+  expect(flow.step(g)).toBe("voted_skip");
+  expect(`${g.phase} ${g.turns.length}`).toBe("photo 2");
+});
