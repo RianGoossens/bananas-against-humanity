@@ -55,7 +55,7 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
   return (
     <div className="lobby">
       <section className="invite">
-        <h1 className="logo">Bananas<br />Against<br />Humanity</h1>
+        <h1 className="logo">Bananen<br />tegen de<br />Mensheid</h1>
         {url ? (
           <>
             <Qr url={url} />
@@ -99,7 +99,7 @@ function Game({ view, send, sound, url }: { view: View; send: Send; sound: Sound
     <>
       {view.phase !== "final" && (
         <header>
-          <span className="logo">Bananas Against Humanity</span>
+          <span className="logo">Bananen tegen de Mensheid</span>
           <span>Ronde {view.round}{view.rounds ? ` van ${view.rounds}` : ""}</span>
           <span className="grow">Meedoen? <b>{shortUrl(url)}</b></span>
           <Menu view={view} send={send} sound={sound} />
