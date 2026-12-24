@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ranking, type AccountView, type View } from "../shared/types.ts";
 import { cannons } from "./particles.ts";
 
@@ -21,7 +21,13 @@ export const points = (n: number) => `${n} ${n === 1 ? "punt" : "punten"}`;
 /** "An", "An en Bo", "An, Bo en nog 3" */
 export function names(list: string[]) {
   if (list.length > 3) return `${list.slice(0, 2).join(", ")} en nog ${list.length - 2}`;
-  return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} en ${list.at(-1)}`;
+  return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} en ${list[list.length - 1]}`;
+}
+
+/** An image that tries again when the Wi-Fi hiccups. */
+export function Img({ src, ...rest }: { src: string } & React.ImgHTMLAttributes<HTMLImageElement>) {
+  const [tries, setTries] = useState(0);
+  return <img {...rest} src={tries ? `${src}?r=${tries}` : src} onError={() => { if (tries < 20) setTimeout(() => setTries(tries + 1), 1000); }} />;
 }
 
 export function Loader({ children }: { children?: React.ReactNode }) {
