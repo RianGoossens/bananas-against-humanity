@@ -1,0 +1,272 @@
+import { useEffect, useRef, useState } from "react";
+import { ranking, type EntryView, type View } from "../shared/types.ts";
+import { toJpeg, uploadImage, useGame, type GameClient } from "./net.ts";
+import { Avatar, Confetti, Loader, nameOf, names, playerOf, points, Progress, waitingFor } from "./ui.tsx";
+
+export function Phone() {
+  const game = useGame(false);
+  const { view, online, error } = game;
+  return (
+    <div className="phone">
+      {!view ? <Loader>Verbinden…</Loader> : view.meId ? <Playing game={game} view={view} /> : <main><JoinForm game={game} /></main>}
+      {view && !online && <div className="toast">Verbinding kwijt. We proberen het opnieuw…</div>}
+      {error && <div className="toast" role="alert">{error}</div>}
+    </div>
+  );
+}
+
+function Playing({ game, view }: { game: GameClient; view: View }) {
+  const me = playerOf(view, view.meId)!;
+  const judging = view.judgeId === view.meId;
+  const judge = nameOf(view, view.judgeId);
+  if (view.phase === "judging") return <JudgingView key={view.turn} game={game} view={view} />;
+  return (
+    <>
+      <header>
+        <Avatar player={me} />
+        <b>{me?.name}</b>
+        {view.phase !== "lobby" && <span className="score">{points(me?.score ?? 0)}</span>}
+      </header>
+      <main key={`${view.phase}-${view.turn}`}>
+        {view.phase === "lobby" && <Lobby game={game} view={view} />}
+        {view.phase === "photo" && (judging ? <PhotoPicker game={game} /> : <Loader>{judge} kiest een foto…</Loader>)}
+        {view.phase === "prompting" && <Prompting game={game} view={view} />}
+        {view.phase === "result" && <Result game={game} view={view} />}
+        {view.phase === "final" && <Final view={view} />}
+      </main>
+    </>
+  );
+}
+
+function FileButton({ label, capture, className, onFile }: { label: string; capture?: "user" | "environment"; className: string; onFile: (f: File) => void }) {
+  return (
+    <label className={`button ${className}`}>
+      {label}
+      <input
+        type="file"
+        accept="image/*"
+        capture={capture}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) onFile(f);
+        }}
+      />
+    </label>
+  );
+}
+
+/** Picks a photo, converts it and keeps a preview. */
+function usePhoto(max: number, square: boolean, onError: (msg: string) => void) {
+  const [photo, setPhoto] = useState<{ blob: Blob; url: string; file: File } | null>(null);
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
+  const choose = async (file: File) => {
+    try {
+      const blob = await toJpeg(file, max, square);
+      setPhoto({ file, blob, url: URL.createObjectURL(blob) });
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  };
+  return { photo, choose };
+}
+
+function JoinForm({ game, onDone }: { game: GameClient; onDone?: () => void }) {
+  const me = game.view && playerOf(game.view, game.view.meId);
+  const [name, setName] = useState(me?.name ?? "");
+  const { photo, choose } = usePhoto(400, true, game.setError);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    game.join(name, () => {
+      if (photo) uploadImage("/api/avatar", photo.blob, photo.file).catch((err) => game.setError(err.message));
+      onDone?.();
+    });
+  };
+  const preview = photo?.url ?? me?.avatar;
+  return (
+    <form className="join" onSubmit={submit}>
+      {!me && <h1 className="logo">Bananas<br />Against<br />Humanity</h1>}
+      <label className="field">
+        Hoe heet je?
+        <input placeholder="Je naam" value={name} onChange={(e) => setName(e.target.value)}  autoComplete="given-name" enterKeyHint="done" />
+      </label>
+      <div className="avatar-pick">
+        {preview ? <img src={preview} alt="Jouw profielfoto" /> : <span aria-hidden>🙂</span>}
+        <div>
+          <FileButton className="small" label="📷 Selfie" capture="user" onFile={choose} />
+          <FileButton className="small quiet" label="🖼️ Kiezen" onFile={choose} />
+        </div>
+      </div>
+      <button className="button primary" disabled={!name.trim()}>{me ? "Klaar!" : "Meedoen!"}</button>
+    </form>
+  );
+}
+
+function Lobby({ game, view }: { game: GameClient; view: View }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) return <JoinForm game={game} onDone={() => setEditing(false)} />;
+  return (
+    <div className="stack">
+      <h2>Je doet mee!</h2>
+      <p className="hint">Nog even wachten op de rest…</p>
+      <ul className="people">
+        {view.players.map((p) => <li key={p.id}><Avatar player={p} />{p.name}</li>)}
+      </ul>
+      <button className="button small quiet" onClick={() => setEditing(true)}>Wijzigen</button>
+    </div>
+  );
+}
+
+function PhotoPicker({ game }: { game: GameClient }) {
+  const { photo, choose } = usePhoto(2048, false, game.setError);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await uploadImage("/api/photo", photo!.blob, photo!.file);
+    } catch (e) {
+      game.setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="stack">
+      <h2>Jij bent de jury!</h2>
+      {photo ? <img className="photo" src={photo.url} alt="Gekozen foto" /> : <p className="lead">Maak een leuke foto voor de rest.</p>}
+      {photo && <button className="button primary" disabled={busy} onClick={submit}>{busy ? "Versturen…" : "Deze is goed!"}</button>}
+      {!busy && (
+        <div className={photo ? "row" : "stack"}>
+          <FileButton className={photo ? "small quiet" : "primary"} label={photo ? "📷 Opnieuw" : "📷 Foto maken"} capture="environment" onFile={choose} />
+          <FileButton className={photo ? "small quiet" : ""} label={photo ? "🖼️ Andere" : "🖼️ Foto kiezen"} onFile={choose} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Prompting({ game, view }: { game: GameClient; view: View }) {
+  const [text, setText] = useState(view.mine?.prompt ?? "");
+  const { mine } = view;
+  const joining = view.progress.some((p) => p.playerId === view.meId);
+  const photo = <img className="photo" src={view.photo!} alt="De foto van de jury" />;
+
+  if (view.judgeId === view.meId)
+    return <div className="stack">{photo}<Progress view={view} /></div>;
+  if (!joining) return <div className="stack">{photo}<h2>Straks mag jij ook!</h2></div>;
+  if (mine?.status === "making")
+    return <div className="stack"><Loader>Je foto wordt gemaakt…</Loader><p className="quote">“{mine.prompt}”</p></div>;
+  if (mine?.status === "done")
+    return (
+      <div className="stack">
+        <img className="photo" src={mine.url!} alt={mine.prompt} />
+        <p className="quote">“{mine.prompt}”</p>
+        <p className="hint">Nog even wachten op {names(waitingFor(view))}…</p>
+      </div>
+    );
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); game.send({ t: "prompt", text, turn: view.turn }); }}>
+      {photo}
+      {mine?.error && <p className="problem">{mine.error}</p>}
+      <label className="field">
+        Wat wil je veranderen?
+        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Zet iedereen op een kameel" />
+      </label>
+      <button className="button primary" disabled={!text.trim()}>Klaar!</button>
+    </form>
+  );
+}
+
+function Gallery({ entries, view, onSlide, footer }: { entries: EntryView[]; view: View; onSlide?: (e: EntryView) => void; footer: (e: EntryView) => React.ReactNode }) {
+  const [index, setIndex] = useState(0);
+  const [original, setOriginal] = useState(false);
+  const track = useRef<HTMLDivElement>(null);
+  const entry = entries[index] ?? entries[0];
+  if (!entry) return null;
+  const onScroll = () => {
+    const el = track.current!;
+    const i = Math.max(0, Math.min(entries.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+    if (i !== index) { setIndex(i); onSlide?.(entries[i]!); }
+  };
+  const go = (i: number) => track.current?.scrollTo({ left: i * track.current.clientWidth, behavior: "smooth" });
+  return (
+    <div className="gallery">
+      <div className="track" ref={track} onScroll={onScroll}>
+        {entries.map((e) => <div className="slide" key={e.id}><img src={e.url} alt={e.prompt} /></div>)}
+      </div>
+      {original && <img className="original" src={view.photo!} alt="De originele foto" />}
+      <button className="button small compare" onClick={() => setOriginal(!original)}>{original ? "Terug" : "Origineel"}</button>
+      <div className="caption">
+        <div className="dots">
+          <button aria-label="Vorige" disabled={index === 0} onClick={() => go(index - 1)}>‹</button>
+          <span>{index + 1} van {entries.length}</span>
+          <button aria-label="Volgende" disabled={index === entries.length - 1} onClick={() => go(index + 1)}>›</button>
+        </div>
+        <p className="quote">“{entry.prompt}”</p>
+        {footer(entry)}
+      </div>
+    </div>
+  );
+}
+
+function JudgingView({ game, view }: { game: GameClient; view: View }) {
+  const [sure, setSure] = useState<string | null>(null);
+  const isJudge = view.judgeId === view.meId;
+  return (
+    <Gallery
+      entries={view.entries}
+      view={view}
+      onSlide={isJudge ? (e) => { setSure(null); game.send({ t: "view", id: e.id }); } : undefined}
+      footer={(e) =>
+        isJudge ? (
+          <button className="button primary" onClick={() => (sure === e.id ? game.send({ t: "pick", id: e.id }) : setSure(e.id))}>
+            {sure === e.id ? "Zeker? Tik nog eens" : "🏆 Deze wint!"}
+          </button>
+        ) : (
+          <p className="hint">{e.id === view.mine?.id ? "🤫 Deze is van jou" : `${nameOf(view, view.judgeId)} kiest de winnaar…`}</p>
+        )
+      }
+    />
+  );
+}
+
+function Result({ game, view }: { game: GameClient; view: View }) {
+  const winner = view.entries.find((e) => e.id === view.winner);
+  if (!winner) return null;
+  const won = winner.playerId === view.meId;
+  return (
+    <div className="stack">
+      {won && <Confetti />}
+      <h2>{won ? "Jij wint! 🏆" : `${nameOf(view, winner.playerId)} wint! 🏆`}</h2>
+      <img className="photo" src={winner.url} alt={winner.prompt} />
+      <p className="quote">“{winner.prompt}”</p>
+      {view.judgeId === view.meId
+        ? <button className="button primary" onClick={() => game.send({ t: "next", turn: view.turn })}>Verder</button>
+        : null}
+    </div>
+  );
+}
+
+function Final({ view }: { view: View }) {
+  const list = ranking(view.players);
+  const mine = list.find((r) => r.player.id === view.meId);
+  return (
+    <div className="stack">
+      {mine?.rank === 1 && mine.player.score > 0 && <Confetti />}
+      <h2>{mine?.rank === 1 && mine.player.score > 0 ? "Jij hebt gewonnen!" : `Je bent ${mine?.rank}e geworden`}</h2>
+      <ol className="ranking">
+        {list.map(({ rank, player }) => (
+          <li key={player.id} className={player.id === view.meId ? "me" : ""}>
+            <b>{rank}</b><Avatar player={player} /><span>{player.name}</span><em>{points(player.score)}</em>
+          </li>
+        ))}
+      </ol>
+      {view.highlights.length > 0 && <h3>De winnende foto's</h3>}
+      {view.highlights.map((h) => (
+        <figure key={h.url}>
+          <img className="photo" src={h.url} alt={h.prompt} loading="lazy" />
+          <figcaption>“{h.prompt}” <b>{nameOf(view, h.playerId)}</b></figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
