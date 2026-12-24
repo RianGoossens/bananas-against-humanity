@@ -16,7 +16,7 @@ Verified with real calls on 2026-12-24.
 {
   "model": "google/gemini-nano-banana-3",
   "prompt": "Geef de hond een kerstmuts",
-  "resolution": "1K",
+  "resolution": "2K",
   "input_references": [
     { "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,..." } }
   ]
@@ -26,8 +26,8 @@ Verified with real calls on 2026-12-24.
 Header: `Authorization: Bearer $OPENROUTER_API_KEY`.
 
 - Dutch prompts work as they are; no translation needed.
-- Leaving out `aspect_ratio` kept the 4:3 input shape in our test. Supported values: 1:1, 1:4, 1:8, 2:3, 3:2, 3:4, 4:1, 4:3, 4:5, 5:4, 8:1, 9:16, 16:9, 21:9.
-- `resolution`: 1K, 2K, 4K or 8K. Use 1K: 4:3 gives 1152x864, enough for the gallery.
+- Leave out `aspect_ratio`: the output then has exactly the shape of the input (tested with 0.75, 0.833 and 2.215). Setting it snaps to the nearest supported value: 1:1, 1:4, 1:8, 2:3, 3:2, 3:4, 4:1, 4:3, 4:5, 5:4, 8:1, 9:16, 16:9, 21:9.
+- `resolution`: 1K, 2K, 4K or 8K. We use 2K (about 1750x2340, 1.5 to 2.5 MB). Browsers get a 1920 px JPEG version; the full result stays on disk.
 - `n` is always 1. No streaming.
 
 ## Response
@@ -46,12 +46,12 @@ Header: `Authorization: Bearer $OPENROUTER_API_KEY`.
 
 ## Cost and speed
 
-About $0.043 and 10 seconds per edit at 1K (two calls measured). A round with N players needs N x (N - 1) edits: 6 players about $1.30, 8 players about $2.40.
+About $0.06 and 12 to 22 seconds per edit at 2K (1K: $0.043 and 10 seconds). A round with N players needs N x (N - 1) edits: 6 players about $1.80, 8 about $3.40, 12 about $8.
 
 ## Handling in the game
 
 - Run a turn's generations in parallel, starting each when its prompt arrives.
-- Timeout 90 s. Retry once on 429, 5xx or a network error; never on 400, 401, 402 or 403.
+- Timeout 120 s. Retry once on 429, 5xx or a network error; never on 400, 401, 402 or 403.
 - On a final failure, tell the player in Dutch and let them write a new prompt. On 401 or 402, also warn on the big screen, since every later call will fail too.
 - Store every attempt with prompt, duration, cost and error.
 

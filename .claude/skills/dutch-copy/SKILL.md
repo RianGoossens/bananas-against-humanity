@@ -10,10 +10,11 @@ Write directly in Dutch rather than translating from English. Players range from
 - Use `je`/`jij`, never `u`. Short sentences, common words, light humour. The jokes come from the players; the interface stays clear.
 - Buttons say what happens: "Foto kiezen", "Versturen", "Deze wint!".
 - Sentence case, not Title Case.
-- Always tell a waiting player who or what they are waiting for: "Wachten op oma en Tom…"
+- Always tell a waiting player what they are waiting for: "Nog even wachten op Tom…"
 - Errors say what to do next, without technical terms: "Dat lukte niet. Probeer een andere opdracht."
 - Avoid gendered words for players: use the name.
-- Keep text in one file, `client/src/nl.ts`, and handle singular and plural ("1 punt", "2 punten").
+- As few words as possible: a heading and a button, with an icon where it helps. Cut explanations.
+- Text sits inline in the components. Handle singular and plural ("1 punt", "2 punten").
 
 | Concept | Term |
 |---|---|

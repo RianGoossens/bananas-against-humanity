@@ -7,7 +7,7 @@ description: Test the party game end to end with one big screen and several simu
 
 Use Playwright with one 1920x1080 page for the big screen and at least 4 phone contexts. Use a separate browser context per phone, since the player token is in `localStorage`; mix iPhone and Android sizes. In cloud sessions Chromium is preinstalled; do not run `playwright install`.
 
-Start the server with `MOCK_IMAGES=1`. The mock should have a short random delay, visibly mark the image, and fail when the prompt contains `FAIL`, so errors can be tested without cost. Keep test data out of real games by pointing the server at a temporary data folder.
+Start the server with `MOCK_IMAGES=1` and `DATA_DIR` set to a temporary folder. The mock has a short random delay, stamps the prompt on the image, and fails when the prompt contains `FAIL`.
 
 ## Full game
 
@@ -30,4 +30,4 @@ Start the server with `MOCK_IMAGES=1`. The mock should have a short random delay
 
 Look at the screenshots of every phase on both screen types; passing assertions do not show an ugly or cut-off layout. Text on the big screen must be readable from the sofa.
 
-Finish with one short game using real generations (4 players is 12 edits, about $0.50). Simulated phones do not cover iOS camera, HEIC or Wi-Fi problems: say so, and ask the user to try one real iPhone and one Android on the actual network.
+Finish with one short game using real generations (4 players is 12 edits, about $0.70). Simulated phones do not cover iOS camera, HEIC or Wi-Fi problems: say so, and ask the user to try one real iPhone and one Android on the actual network.

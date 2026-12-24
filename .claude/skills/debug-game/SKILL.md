@@ -5,21 +5,23 @@ description: Where games are stored and how to investigate them. Use when someth
 
 # Stored games
 
-Planned layout (keep this file in sync with the code):
+Layout (written by `server/store.ts` and `server/index.ts`):
 
 ```
-data/games/<YYYY-MM-DD_HHmm>-<id>/
+data/games/<YYYY-MM-DD_HHmmss>-<id>/
   game.json        latest full state, used to restore after a restart
   events.jsonl     append-only log, one JSON object per line
-  avatars/<playerId>.jpg
+  avatars/<playerId>-<version>.jpg      plus -original.<ext>
   turns/<001>/
-    original.jpg
-    <playerId>-<attempt>.jpg
+    original.<ext>              untouched file from the phone
+    photo.jpg                   2048 px version, sent to the model
+    <playerId>-<attempt>.jpg    full 2K result
+    <playerId>-<attempt>-web.jpg   version shown in browsers
     <playerId>-<attempt>.json
 ```
 
 - `events.jsonl`: `{ "t": ISO time, "type": ..., "turn": ..., "playerId": ..., ... }` for joins, reconnects, disconnects, phase changes, submissions, generation start, success and failure, choices, skips and score changes.
-- The attempt JSON has: prompt, model, resolution, start time, duration, HTTP status, cost, and the error body if it failed.
+- The attempt JSON has: prompt, model, resolution, total cost, and `tries` with start time, duration, HTTP status, cost and error body.
 - Write `game.json` to a temporary file and rename it, so a crash cannot leave it half written.
 - Never store the API key, base64 image data or `image_edit_details` in JSON.
 - Nothing is deleted automatically.
@@ -27,7 +29,7 @@ data/games/<YYYY-MM-DD_HHmm>-<id>/
 # Investigating
 
 1. Find the game folder by date and read `events.jsonl` in order around the problem. Trust it over `game.json`, which only shows the end state.
-2. For a bad image, compare `original.jpg`, the prompt and the result.
+2. For a bad image, compare `photo.jpg`, the prompt and the result.
 3. Reproduce game-flow bugs as a state machine test from the events.
 
 ```bash

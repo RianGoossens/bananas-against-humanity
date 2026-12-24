@@ -2,11 +2,11 @@
 
 A Dutch-language party game for a family Christmas party. A laptop shows the shared big screen; everyone plays in their phone browser. Players edit the judge's photo with an AI prompt and the judge picks a favourite.
 
-**Status: nothing is built yet.** This file describes the agreed design. Update it when the code differs.
+**Status: built and playable.** Keep this file in sync with the code.
 
 ## Game rules
 
-1. **Lobby.** The laptop shows a QR code and URL. Players enter a name and optionally a profile picture (otherwise show their initial). The laptop shows people joining live. The host sets the number of rounds, or infinite, on the laptop. Minimum 3 players.
+1. **Lobby.** The laptop shows a QR code and URL. Players enter a name and optionally a profile picture (otherwise show their initial). The laptop shows people joining live. The host sets the number of rounds, or infinite, on the laptop. Two players is the technical minimum. Do not add other limits on players or rounds.
 2. **A round = every player is the judge once.** So one round with N players has N turns.
 3. **A turn:**
    - `photo`: the judge uploads an image or takes one with their camera.
@@ -27,24 +27,25 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - **Bun** for everything: runtime, package manager, bundler and tests. Do not add Node tooling, Fastify, `ws`, Vite, Vitest or dotenv.
 - One server process on the laptop using `Bun.serve`: `routes` for pages and uploads, built-in `websocket` for live state. Bun loads `.env` itself.
 - TypeScript and React, bundled by Bun through HTML imports. Two views: `/` for the big screen, `/speel` for phones.
-- `qrcode` for the join code. No `sharp`: phones resize photos before upload, and the server only checks type and size.
+- `qrcode` for the join code. `sharp` makes the small JPEG versions of results.
 - No database: files on disk.
 
-Commands (once the code exists): `bun install`, `bun run dev`, `bun start`, `bun test`.
+Commands: `bun install`, `bun start`, `bun run mock` (free fake images), `bun run dev` (reloads), `bun test`, `bun run typecheck`. `NEW_GAME=1 bun start` ignores the saved game; `PUBLIC_URL` sets a tunnel address for the QR code.
 
-Planned layout: `server/`, `client/`, `shared/` (types for state and messages), `data/` (gitignored).
+Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop), `client/phone.tsx`, `client/net.ts`, `client/sounds.ts` (synthesised effects, laptop only); `shared/types.ts`; `data/` (gitignored).
 
 ## Architecture rules
 
 - **The server owns all game state.** Clients send intents and render the state they receive. Keep the game logic a pure state machine, separate from sockets and disk, so it can be unit tested.
 - **Never send secrets to clients**: not the API key, nor who made which result before the judge has chosen.
 - **Reconnecting must work.** Phones lock, switch apps and drop Wi-Fi constantly. Keep a player token in `localStorage`; on reconnect send the full current state. A server restart should restore the game from disk.
+- **Only the laptop is the host**: host actions need a loopback connection to `localhost`. Other devices opening `/` go to `/speel`.
 - **Validate that the sender may do the action**: only the judge picks, only in the right phase.
 
 ## Phone gotchas
 
 - Phones open `http://<laptop-LAN-IP>:3000`, which is not a secure context, so `getUserMedia` does not work. Use `<input type="file" accept="image/*">` for upload, and one with `capture` for the camera.
-- iPhone photos can be HEIC, which the server does not decode. Resize in the browser through a canvas to JPEG, max 1536 px on the long side, before upload.
+- iPhone photos can be HEIC, which the server does not decode. Resize in the browser through a canvas to JPEG, max 2048 px on the long side, before upload. The untouched original follows in the background and is only stored.
 - Font size at least 16 px in inputs, otherwise iOS zooms in. Use `100dvh` and safe-area insets.
 - Bind the server to `0.0.0.0`, otherwise phones cannot reach it. The laptop's firewall may ask for permission the first time.
 - The QR code must hold the LAN address, never `localhost`. Laptops can have several interfaces, so let the host choose.
@@ -59,6 +60,7 @@ Everything is kept for later debugging, including failures. See the `debug-game`
 - All text players see is Dutch; see the `dutch-copy` skill. Code, comments and commits are in English.
 - The key lives in `.env` as `OPENROUTER_API_KEY`, read only by the server. Never log or commit it.
 - Develop with `MOCK_IMAGES=1`. Real generations cost money.
+- Players have little tech experience: one obvious action per screen, big buttons, icons, very little text.
 - Keep it simple: this runs for one evening on one laptop. Reliability during the party beats features.
 
 ## Skills
