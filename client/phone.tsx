@@ -137,7 +137,7 @@ function JoinForm({ game, onDone }: { game: GameClient; onDone?: () => void }) {
   const preview = photo?.url ?? me?.avatar;
   return (
     <form className="join" onSubmit={submit}>
-      {!me && <h1 className="logo">Bananas<br />Against<br />Humanity</h1>}
+      {!me && <h1 className="logo">Bananen<br />tegen de<br />Mensheid</h1>}
       <label className="field">
         Hoe heet je?
         <input placeholder="Je naam" value={name} onChange={(e) => setName(e.target.value)}  autoComplete="given-name" enterKeyHint="done" />

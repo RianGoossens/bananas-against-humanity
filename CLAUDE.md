@@ -1,6 +1,6 @@
 # Bananas Against Humanity
 
-A Dutch-language party game for a family Christmas party. A laptop shows the shared big screen; everyone plays in their phone browser. Players edit the judge's photo with an AI prompt and the judge picks a favourite.
+A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", for a family Christmas party. A laptop shows the shared big screen; everyone plays in their phone browser. Players edit the judge's photo with an AI prompt and the judge picks a favourite.
 
 **Status: built and playable.** Keep this file in sync with the code.
 

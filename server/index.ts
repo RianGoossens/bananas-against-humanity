@@ -366,7 +366,7 @@ if (!hasPhrases()) console.warn(`No announcer lines for voice "${VOICE}". Run: b
 logEvent(game, restored ? "server_restart" : "server_start", { mock: MOCK });
 
 console.log(`
-  Bananas Against Humanity${MOCK ? " (MOCK: no real images)" : ""}
+  Bananen tegen de Mensheid${MOCK ? " (MOCK: no real images)" : ""}
 
   Big screen (this laptop):  http://localhost:${server.port}
   Phones (same Wi-Fi):       ${joinUrls().join("\n                             ") || "no network found"}

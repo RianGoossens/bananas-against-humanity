@@ -1,4 +1,4 @@
-# Bananas Against Humanity
+# Bananen tegen de Mensheid
 
 Nederlandstalig feestspel: iemand kiest een foto, de rest laat AI er iets geks van maken, de jury kiest de winnaar.
 
