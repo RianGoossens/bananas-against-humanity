@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
+import { burst } from "./particles.ts";
 import { toJpeg, uploadImage, useGame, type GameClient } from "./net.ts";
-import { Avatar, Confetti, Loader, nameOf, names, playerOf, points, Progress } from "./ui.tsx";
+import { Avatar, Celebrate, Loader, nameOf, names, playerOf, points, Progress } from "./ui.tsx";
 
 export function Phone() {
   const game = useGame(false);
@@ -20,6 +21,9 @@ function Playing({ game, view }: { game: GameClient; view: View }) {
   const me = playerOf(view, view.meId)!;
   const judging = view.judgeId === view.meId;
   const judge = nameOf(view, view.judgeId);
+  // A short buzz when it is your move (Android only).
+  const myMove = view.phase === "prompting" ? !judging && !view.mine : judging && (view.phase === "photo" || view.phase === "judging");
+  useEffect(() => { if (myMove) navigator.vibrate?.([80, 60, 80]); }, [myMove, view.phase, view.turn]);
   if (view.phase === "judging") return <JudgingView key={view.turn} game={game} view={view} />;
   return (
     <>
@@ -272,7 +276,7 @@ function JudgingView({ game, view }: { game: GameClient; view: View }) {
         ) : (
           e.id === view.mine?.id
             ? <p className="own">🤫 Deze is van jou</p>
-            : <button className={`button like ${e.liked ? "on" : ""}`} aria-pressed={e.liked} onClick={() => game.send({ t: "like", id: e.id, on: !e.liked })}>{e.liked ? "❤️ Leuk!" : "🤍 Leuk?"}</button>
+            : <button className={`button like ${e.liked ? "on" : ""}`} aria-pressed={e.liked} onClick={(ev) => { if (!e.liked) burst(ev.currentTarget, ["❤️", "💖"], 14, 0.9); game.send({ t: "like", id: e.id, on: !e.liked }); }}>{e.liked ? "❤️ Leuk!" : "🤍 Leuk?"}</button>
         )
       }
     />
@@ -285,7 +289,7 @@ function Result({ game, view }: { game: GameClient; view: View }) {
   const won = winner.playerId === view.meId;
   return (
     <div className="stack">
-      {won && <Confetti />}
+      {won && <Celebrate />}
       <h2>{won ? "Jij wint! 🏆" : `${nameOf(view, winner.playerId)} wint! 🏆`}</h2>
       <img className="photo" src={winner.url} alt={winner.prompt} />
       <p className="quote">“{winner.prompt}”</p>
@@ -308,7 +312,7 @@ function Final({ view }: { view: View }) {
   const mine = list.find((r) => r.player.id === view.meId);
   return (
     <div className="stack">
-      {mine?.rank === 1 && mine.player.score > 0 && <Confetti />}
+      {mine?.rank === 1 && mine.player.score > 0 && <Celebrate />}
       <h2>{mine?.rank === 1 && mine.player.score > 0 ? "Jij hebt gewonnen!" : `Je bent ${mine?.rank}e geworden`}</h2>
       <ol className="ranking">
         {list.map(({ rank, player }) => (

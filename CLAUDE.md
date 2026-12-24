@@ -37,7 +37,7 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 
 Commands: `bun install`, `bun start`, `bun run mock` (free fake images), `bun run dev` (reloads), `bun test`, `bun run typecheck`. `NEW_GAME=1 bun start` ignores the saved game; `PUBLIC_URL` sets a tunnel address for the QR code.
 
-Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop), `client/phone.tsx`, `client/net.ts`, `client/sounds.ts` (synthesised effects, laptop only), `client/announcer.ts` (voice clips); `server/accounts.ts`, `server/voice.ts`; `assets/voice/` (committed lines); `shared/types.ts`; `data/` (gitignored).
+Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop), `client/phone.tsx`, `client/net.ts`, `client/sounds.ts` (synthesised effects, laptop only), `client/announcer.ts` (voice clips), `client/particles.ts` (canvas engine), `client/effects.ts` (when they fire); `server/accounts.ts`, `server/voice.ts`; `assets/voice/` (committed lines); `shared/types.ts`; `data/` (gitignored).
 
 ## Architecture rules
 
