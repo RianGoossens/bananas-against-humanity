@@ -37,6 +37,8 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - `qrcode` for the join code. `sharp` makes the small JPEG versions of results.
 - No database: files on disk.
 
+`./run.sh` is what the user starts on the laptop (CachyOS): checks, key, firewall, keep awake, restart after a crash. `./run.sh mock` is free.
+
 Commands: `bun install`, `bun start`, `bun run mock` (free fake images), `bun run dev` (reloads), `bun test`, `bun run typecheck`. `NEW_GAME=1 bun start` ignores the saved game; `PUBLIC_URL` sets a tunnel address for the QR code.
 
 Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop, `index.html`), `client/phone.tsx` (`speel.html`, without the sound code), `client/net.ts`, `client/sounds.ts` (synthesised effects, laptop only), `client/announcer.ts` (voice clips), `client/particles.ts` (canvas engine), `client/effects.ts` (when they fire); `server/accounts.ts`, `server/voice.ts`; `assets/voice/` (committed lines); `shared/types.ts`; `data/` (gitignored).
