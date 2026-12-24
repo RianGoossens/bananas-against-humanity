@@ -256,7 +256,9 @@ function JudgingView({ game, view }: { game: GameClient; view: View }) {
             {sure === e.id ? "Zeker? Tik nog eens" : "🏆 Deze wint!"}
           </button>
         ) : (
-          <p className="hint">{e.id === view.mine?.id ? "🤫 Deze is van jou" : `${nameOf(view, view.judgeId)} kiest de winnaar…`}</p>
+          e.id === view.mine?.id
+            ? <p className="own">🤫 Deze is van jou</p>
+            : <button className={`button like ${e.liked ? "on" : ""}`} aria-pressed={e.liked} onClick={() => game.send({ t: "like", id: e.id, on: !e.liked })}>{e.liked ? "❤️ Leuk!" : "🤍 Leuk?"}</button>
         )
       }
     />
@@ -294,6 +296,13 @@ function Final({ view }: { view: View }) {
           </li>
         ))}
       </ol>
+      {view.favourites.length > 0 && <h3>❤️ Publieksprijs</h3>}
+      {view.favourites.map((h) => (
+        <figure key={h.url}>
+          <img className="photo" src={h.url} alt={h.prompt} />
+          <figcaption>“{h.prompt}” <b>{nameOf(view, h.playerId)}</b> ❤️ {h.likes}</figcaption>
+        </figure>
+      ))}
       {view.highlights.length > 0 && <h3>De winnende foto's</h3>}
       {view.highlights.map((h) => (
         <figure key={h.url}>

@@ -14,6 +14,7 @@ export const PHRASES = {
   won: "heeft gewonnen!",
   wonTogether: "staan samen op de eerste plaats!",
   tie: "Het is gelijkspel!",
+  audience: "En de publieksprijs gaat naar,",
   and: "en",
 } as const;
 export type Phrase = keyof typeof PHRASES;

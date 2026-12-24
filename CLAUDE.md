@@ -13,7 +13,8 @@ A Dutch-language party game for a family Christmas party. A laptop shows the sha
    - `prompting`: everyone else sees it and writes a prompt saying what to change. Generation starts as soon as a player submits.
    - `judging`: once everyone is done, the big screen and all phones show every result with its prompt, in a fullscreen swipeable gallery. The judge picks one favourite on their phone.
    - `result`: the winner is revealed and gets 1 point.
-4. **End.** After the last round, or when the host presses stop: a fancy top 3 podium, everyone else listed beneath it.
+   - While the judge decides, the others can like results, but not their own. Makers and like counts stay hidden until the judge has chosen.
+4. **End.** After the last round, or when the host presses stop: a fancy top 3 podium, everyone else listed beneath it. Then the most liked image gets the "Publieksprijs": honour only, no points; ties share it.
 
 Defaults chosen by Claude, not specified by the user (easy to change):
 - One prompt per turn, no rerolls. A failed or refused generation lets the player try again.

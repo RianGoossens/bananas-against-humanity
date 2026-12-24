@@ -1,5 +1,5 @@
 // Pure game rules: no sockets, disk or network in here.
-import { MIN_PLAYERS, type AccountView, type EntryStatus, type Phase, type View } from "../shared/types.ts";
+import { MIN_PLAYERS, type AccountView, type EntryStatus, type Highlight, type Phase, type View } from "../shared/types.ts";
 
 export const MAX_NAME = 40;
 /** Only guards against accidental huge pastes. */
@@ -22,6 +22,8 @@ export interface Entry {
   attempt: number;
   file: string | null;
   error: string | null;
+  /** Player ids. Missing in games saved before likes existed. */
+  likes?: string[];
 }
 export interface Turn {
   n: number;
@@ -208,6 +210,17 @@ export function pick(g: Game, playerId: string, entryId: string) {
   g.phase = "result";
 }
 
+/** Everyone but the judge may like results while the judge decides, except their own. */
+export function like(g: Game, playerId: string, entryId: string, on: boolean) {
+  const turn = currentTurn(g);
+  if (!turn || g.phase !== "judging") return false; // the judge was faster
+  const entry = turn.order.includes(entryId) ? turn.entries.find((e) => e.id === entryId) : undefined;
+  if (!entry || entry.playerId === playerId || turn.judgeId === playerId) return false;
+  const others = (entry.likes ?? []).filter((id) => id !== playerId);
+  entry.likes = on ? [...others, playerId] : others;
+  return true;
+}
+
 export function next(g: Game, connected: Set<string>) {
   if (g.phase === "result") beginTurn(g, connected);
 }
@@ -252,7 +265,13 @@ export function viewFor(
   const showEntries = !!turn && (g.phase === "judging" || g.phase === "result");
   const mine = turn && who.playerId ? turn.entries.find((e) => e.playerId === who.playerId) : undefined;
   // Someone who left can still have won a turn, so keep them for the name lookup.
-  const listed = g.players.filter((p) => !p.removed || (revealed && p.score > 0));
+  const highlight = (t: Turn, e: Entry): Highlight =>
+    ({ photo: `/img/photo/${t.photoId}`, url: entryUrl(e.id), prompt: e.prompt, playerId: e.playerId, likes: e.likes?.length ?? 0 });
+  // Skipped turns count too: their results were shown and liked.
+  const liked = g.phase === "final" ? g.turns.flatMap((t) => t.entries.filter((e) => e.likes?.length).map((e) => highlight(t, e))) : [];
+  const mostLikes = Math.max(0, ...liked.map((h) => h.likes));
+  const favourites = liked.filter((h) => h.likes === mostLikes);
+  const listed = g.players.filter((p) => !p.removed || (revealed && (p.score > 0 || favourites.some((h) => h.playerId === p.id))));
   return {
     gameId: g.id,
     meId: who.playerId,
@@ -279,7 +298,7 @@ export function viewFor(
     entries: showEntries
       ? turn.order.map((id) => {
           const e = turn.entries.find((e) => e.id === id)!;
-          return { id, url: entryUrl(id), prompt: e.prompt, ...(revealed ? { playerId: e.playerId } : {}) };
+          return { id, url: entryUrl(id), prompt: e.prompt, liked: !!who.playerId && !!e.likes?.includes(who.playerId), ...(revealed ? { playerId: e.playerId, likes: e.likes?.length ?? 0 } : {}) };
         })
       : [],
     viewing: turn?.viewing ?? null,
@@ -287,9 +306,10 @@ export function viewFor(
     highlights: g.phase === "final"
       ? g.turns.flatMap((t) => {
           const e = t.entries.find((e) => e.id === t.winner);
-          return e ? [{ photo: `/img/photo/${t.photoId}`, url: entryUrl(e.id), prompt: e.prompt, playerId: e.playerId }] : [];
+          return e ? [highlight(t, e)] : [];
         })
       : [],
+    favourites,
     warning: who.host ? ctx.warning : null,
     joinUrls: who.host ? ctx.joinUrls : [],
     accounts: who.host || who.playerId ? [] : ctx.accounts,
