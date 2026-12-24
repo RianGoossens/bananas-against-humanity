@@ -10,10 +10,12 @@ const AWAY_MS = 60_000 / speed;
 const SKIP_AFTER_MS = 60_000 / speed;
 /** The result moves on by itself, also when not everyone taps. */
 const RESULT_MS = 40_000 / speed;
+const STANDINGS_MS = 20_000 / speed;
 
 export class Flow {
   private left = new Map<string, number>();
   private booted = Date.now();
+  private empty = true;
   private key = "";
   private since = Date.now();
   private votes: Record<VoteKind, Set<string>> = { ready: new Set(), skip: new Set(), stop: new Set() };
@@ -22,6 +24,12 @@ export class Flow {
 
   /** Call after every connect and disconnect. */
   connectionsChanged(g: G.Game) {
+    // Back after everyone was gone, for example a Wi-Fi failure: the rest gets time to return too.
+    if (this.empty && this.connected.size) {
+      this.booted = Date.now();
+      this.left.clear();
+    }
+    this.empty = !this.connected.size;
     for (const p of g.players) {
       if (this.connected.has(p.id)) this.left.delete(p.id);
       else if (!this.left.has(p.id)) this.left.set(p.id, Date.now());
@@ -47,8 +55,9 @@ export class Flow {
   /** Players who may cast this vote now, or null when it is not open. */
   private voters(g: G.Game, kind: VoteKind): string[] | null {
     const here = G.active(g).map((p) => p.id).filter((id) => this.connected.has(id));
-    if (kind === "ready") return g.phase === "result" ? here : null;
-    if (kind === "stop") return g.phase === "result" && g.rounds === null ? here : null;
+    const pausing = g.phase === "result" || g.phase === "standings";
+    if (kind === "ready") return pausing ? here : null;
+    if (kind === "stop") return pausing && g.rounds === null ? here : null;
     if (Date.now() - this.since < SKIP_AFTER_MS) return null;
     const slow = G.waitingFor(g, this.present(g));
     if (!slow.length || (g.phase === "prompting" && !G.hasResult(g))) return null;
@@ -80,8 +89,11 @@ export class Flow {
       return !!v && v.count >= v.needed;
     };
     if (passed("stop")) return G.stop(g), "voted_stop";
-    if (g.phase === "result" && (passed("ready") || Date.now() - this.since > RESULT_MS)) return G.next(g, present), "next";
+    const pause = g.phase === "result" ? RESULT_MS : g.phase === "standings" ? STANDINGS_MS : null;
+    if (pause && (passed("ready") || Date.now() - this.since > pause)) return G.next(g, present), "next";
     if (passed("skip")) return G.stopWaiting(g, present), "voted_skip";
+    // The judge was already gone when judging began: leave time to look and like.
+    if (g.phase === "judging" && Date.now() - this.since < AWAY_MS) return null;
     return G.settle(g, present) ? "player_away" : null;
   }
 }

@@ -1,7 +1,7 @@
 /** A judge and someone to judge. */
 export const MIN_PLAYERS = 2;
 
-export type Phase = "lobby" | "photo" | "prompting" | "judging" | "result" | "final";
+export type Phase = "lobby" | "photo" | "prompting" | "judging" | "result" | "standings" | "final";
 export type EntryStatus = "making" | "done" | "failed";
 
 export interface PlayerView {
@@ -84,8 +84,8 @@ export type ClientMessage =
   | { t: "view"; id: string | null }
   | { t: "pick"; id: string }
   | { t: "like"; id: string; on: boolean }
-  | { t: "vote"; kind: VoteKind; turn: number }
-  | { t: "next"; turn: number }
+  | { t: "vote"; kind: VoteKind; turn: number; phase: Phase }
+  | { t: "next"; turn: number; phase: Phase }
   | { t: "start"; rounds: number | null }
   | { t: "skip"; turn: number }
   | { t: "force"; turn: number }

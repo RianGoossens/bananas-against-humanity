@@ -37,6 +37,7 @@ export function useEffects(view: View | null) {
       at(0.55, () => cannons());
       at(1.1, () => burst(document.querySelector(".maker .avatar"), ["🏆", "⭐", "🍌"], 18));
     }
+    if (phase === "standings") at(2.3, () => { cannons(50); burst(document.querySelector(".ranking .first .avatar"), ["👑", "⭐"], 18); });
     if (phase === "final") {
       // Same timing as the podium animation and its sounds.
       at(1, () => burst(document.querySelector(".step-3 .winners"), ["🥉", "⭐"], 16));

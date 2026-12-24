@@ -4,7 +4,7 @@ import { MIN_PLAYERS, ranking, type ClientMessage, type View } from "../shared/t
 import { useEffects } from "./effects.ts";
 import { useGame } from "./net.ts";
 import { PRIZE_AT, useSounds } from "./sounds.ts";
-import { Avatar, Loader, nameOf, playerOf, points, Progress } from "./ui.tsx";
+import { Avatar, Loader, nameOf, playerOf, points, Progress, Ranking } from "./ui.tsx";
 
 type Send = (m: ClientMessage) => void;
 type Sound = ReturnType<typeof useSounds>;
@@ -125,6 +125,13 @@ function Game({ view, send, sound, url }: { view: View; send: Send; sound: Sound
         </div>
       )}
       {(view.phase === "judging" || view.phase === "result") && <Wall key={`${view.turn}-${view.phase}`} view={view} send={send} />}
+      {view.phase === "standings" && (
+        <div className="standings">
+          <h1>Tussenstand</h1>
+          <Ranking view={view} columns={Math.ceil(view.players.length / 8)} />
+          <NextButton view={view} send={send} />
+        </div>
+      )}
       {view.phase === "final" && <Final view={view} send={send} />}
     </>
   );
@@ -172,6 +179,11 @@ function bestColumns(count: number, ratio: number) {
   return best;
 }
 
+function NextButton({ view, send }: { view: View; send: Send }) {
+  const { ready } = view.votes;
+  return <button className="button primary" onClick={() => send({ t: "next", turn: view.turn, phase: view.phase })}>Verder{ready && ` ${ready.count}/${ready.needed} 👍`}</button>;
+}
+
 /** All results: a grid, or one image fullscreen. Follows the judge while judging. */
 function Wall({ view, send }: { view: View; send: Send }) {
   const result = view.phase === "result";
@@ -186,7 +198,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
     const onKey = (e: KeyboardEvent) => {
       const n = view.entries.length;
       if (e.key === "ArrowRight") show(view.entries[(index + 1) % n]!.id);
-      else if (e.key === "ArrowLeft") show(view.entries[(index - 1 + n) % n]!.id);
+      else if (e.key === "ArrowLeft") show(view.entries[(Math.max(index, 0) - 1 + n) % n]!.id);
       else if (e.key === "Escape") show(null);
       else return;
       e.preventDefault();
@@ -202,7 +214,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
     return () => clearTimeout(timer);
   }, [result]);
 
-  const nextButton = result && <button className="button primary" onClick={() => send({ t: "next", turn: view.turn })}>Verder{view.votes.ready && ` ${view.votes.ready.count}/${view.votes.ready.needed} 👍`}</button>;
+  const nextButton = result && <NextButton view={view} send={send} />;
   if (!entry) {
     const cols = bestColumns(view.entries.length, ratio);
     return (
