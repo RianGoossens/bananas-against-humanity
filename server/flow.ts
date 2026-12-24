@@ -60,7 +60,7 @@ export class Flow {
     if (kind === "stop") return pausing && g.rounds === null ? here : null;
     if (Date.now() - this.since < SKIP_AFTER_MS) return null;
     const slow = G.waitingFor(g, this.present(g));
-    if (!slow.length || (g.phase === "prompting" && !G.hasResult(g))) return null;
+    if (!slow.length || (g.phase === "prompting" && !G.hasResult(g) && !G.allFailed(g, slow))) return null;
     return here.filter((id) => !slow.includes(id));
   }
 
@@ -92,8 +92,8 @@ export class Flow {
     const pause = g.phase === "result" ? RESULT_MS : g.phase === "standings" ? STANDINGS_MS : null;
     if (pause && (passed("ready") || Date.now() - this.since > pause)) return G.next(g, present), "next";
     if (passed("skip")) return G.stopWaiting(g, present), "voted_skip";
-    // The judge was already gone when judging began: leave time to look and like.
-    if (g.phase === "judging" && Date.now() - this.since < AWAY_MS) return null;
+    // The judge was already gone when this phase began: time to pick up the phone, and for the others to like.
+    if ((g.phase === "photo" || g.phase === "judging") && Date.now() - this.since < AWAY_MS) return null;
     return G.settle(g, present) ? "player_away" : null;
   }
 }

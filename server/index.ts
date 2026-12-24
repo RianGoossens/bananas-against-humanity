@@ -3,7 +3,8 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
 import type { ClientMessage, ServerMessage } from "../shared/types.ts";
-import page from "../client/index.html";
+import screenPage from "../client/index.html";
+import phonePage from "../client/speel.html";
 import { accounts, avatarPath, remember } from "./accounts.ts";
 import * as G from "./game.ts";
 import { Flow } from "./flow.ts";
@@ -272,8 +273,8 @@ const server = Bun.serve<SocketData>({
   maxRequestBodySize: MAX_UPLOAD,
   development: process.env.DEV === "1",
   routes: {
-    "/": page,
-    "/speel": page,
+    "/": screenPage,
+    "/speel": phonePage,
     "/ws": (req: Request, srv: Server<SocketData>) => {
       const origin = req.headers.get("origin");
       if (origin && new URL(origin).host !== req.headers.get("host")) return fail(403, "Verkeerde herkomst.");

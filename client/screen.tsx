@@ -58,7 +58,7 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
         <h1 className="logo">Bananen<br />tegen de<br />Mensheid</h1>
         {url ? (
           <>
-            <Qr url={url} />
+            <Qr url={`${url}/speel`} />
             <p><span className="scan">Scan mij!</span><br /><b className="url">{shortUrl(url)}</b></p>
             {view.joinUrls.length > 1 && <button className="link" onClick={onOtherUrl}>Lukt het niet? Ander adres</button>}
           </>

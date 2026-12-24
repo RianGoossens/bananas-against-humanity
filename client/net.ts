@@ -40,7 +40,10 @@ export function useGame(host: boolean) {
         lastSeen = Date.now();
         const m = JSON.parse(e.data) as ServerMessage;
         if (m.t === "state") setView(m.view);
-        else if (m.t === "error") setError(m.msg);
+        else if (m.t === "error") {
+          onWelcome.current = null;
+          setError(m.msg);
+        }
         else if (m.t === "welcome") {
           setToken(m.token);
           onWelcome.current?.();
@@ -96,7 +99,7 @@ export type GameClient = ReturnType<typeof useGame>;
 export async function uploadImage(path: "/api/photo" | "/api/avatar", blob: Blob, original: File) {
   let res: Response;
   try {
-    res = await fetch(path, { method: "POST", body: blob, headers: { "x-token": getToken() ?? "", "Content-Type": "image/jpeg" } });
+    res = await fetch(path, { method: "POST", body: blob, headers: { "x-token": getToken() ?? "", "Content-Type": "image/jpeg" }, signal: AbortSignal.timeout?.(45_000) });
   } catch {
     throw new Error("Versturen lukte niet. Probeer het nog eens.");
   }

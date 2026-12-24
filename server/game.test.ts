@@ -168,20 +168,24 @@ test("an absent judge is passed over and can still have a turn later in the roun
   expect(new Set(judges).size).toBe(ps.length);
 });
 
-test("someone who stays away never blocks the end of the game", () => {
+test("people who stay away are called last, once, and never block the end", () => {
   const { g, ps, on } = setup();
+  on.delete(ps[1]!.id);
   on.delete(ps[2]!.id);
-  let turns = 0;
-  while (g.phase !== "final" && turns++ < 10) {
+  const judges: string[] = [];
+  while (g.phase !== "final" && judges.length < 10) {
     const t = G.currentTurn(g)!;
-    G.setPhoto(g, t.judgeId, "p.jpg");
-    for (const id of t.participants.filter((id) => on.has(id))) G.finishEntry(g, G.submitPrompt(g, id, "x")!.id, 1, { file: "x" });
-    expect(g.phase).toBe("prompting");
-    G.settle(g, on);
-    G.pick(g, t.judgeId, t.order[0]!);
-    G.next(g, on);
+    judges.push(g.players.find((p) => p.id === t.judgeId)!.name);
+    if (on.has(t.judgeId)) {
+      G.setPhoto(g, t.judgeId, "p.jpg");
+      for (const id of t.participants.filter((id) => on.has(id))) G.finishEntry(g, G.submitPrompt(g, id, "x")!.id, 1, { file: "x" });
+      expect(g.phase).toBe("prompting");
+      G.settle(g, on);
+      G.pick(g, t.judgeId, t.order[0]!);
+      G.next(g, on);
+    } else expect(G.settle(g, on)).toBe(true);
   }
-  expect(turns).toBe(3);
+  expect(judges).toEqual(["An", "Dirk", "Bo", "Cas"]);
 });
 
 test("the likes decide when the judge leaves", () => {
