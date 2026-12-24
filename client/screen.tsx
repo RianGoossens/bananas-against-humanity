@@ -233,7 +233,7 @@ function Final({ view, send }: { view: View; send: Send }) {
           const winners = onPodium.filter((r) => r.rank === rank);
           return winners.length > 0 && (
             <div key={rank} className={`step step-${rank}`}>
-              <div className={`winners ${winners.length > 2 ? "many" : ""}`}>
+              <div className={`winners ${["", "", "two"][winners.length] ?? "many"}`}>
                 {winners.map(({ player }) => <div key={player.id}><Avatar player={player} /><b>{player.name}</b></div>)}
               </div>
               <div className="block"><strong>{rank}</strong><span>{points(winners[0]!.player.score)}</span></div>

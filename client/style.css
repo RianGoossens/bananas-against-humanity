@@ -168,13 +168,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .again { position: absolute; right: 1.5em; top: 1.2em; }
 .final > * { flex: none; }
 .final h1 { font-size: 3em; color: var(--banana); }
-.podium { display: flex; align-items: flex-end; justify-content: center; gap: .8em; height: 22em; }
-.step { width: 15em; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; animation: climb .8s cubic-bezier(.2, 1.3, .4, 1) both; }
+.podium { display: flex; align-items: flex-end; justify-content: center; gap: .8em; min-height: 22em; }
+.step { min-width: 15em; max-width: 42em; animation: climb .8s cubic-bezier(.2, 1.3, .4, 1) both; }
 .step-3 { animation-delay: .6s } .step-2 { animation-delay: 2.2s } .step-1 { animation-delay: 4s }
 @keyframes climb { from { opacity: 0; transform: translateY(60%) } }
 .winners { display: flex; flex-wrap: wrap; justify-content: center; gap: .6em; padding-bottom: .6em; }
 .winners > div { display: grid; justify-items: center; gap: .2em; font-size: 1.5em; }
 .winners .avatar { --s: 4em; font-size: 1.1em; } .step-1 .winners .avatar { --s: 5em; border-color: var(--banana); }
+.winners.two .avatar, .step-1 .winners.two .avatar { --s: 3.4em; }
 .winners.many > div { font-size: .9em; } .winners.many .avatar, .step-1 .winners.many .avatar { --s: 2.8em; }
 .block { border-radius: .6em .6em 0 0; display: grid; justify-items: center; align-content: center; gap: .1em; font-weight: 800; }
 .block strong { font-family: var(--display); font-weight: 400; font-size: 3.6em; line-height: 1; }
@@ -187,3 +188,4 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .reel figcaption { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } .reel b { color: var(--banana); }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01s !important; animation-delay: 0s !important; } .confetti { display: none; } }
+.final .avatar.away { opacity: 1; }
