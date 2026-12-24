@@ -24,9 +24,13 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 
 ## Stack
 
-- Node 22+, TypeScript, one server process: Fastify (HTTP, uploads, static files) and `ws` (live state).
-- React + Vite, two views: `/` for the big screen, `/speel` for phones.
-- `sharp` for normalising images, `qrcode` for the join code. No database: files on disk.
+- **Bun** for everything: runtime, package manager, bundler and tests. Do not add Node tooling, Fastify, `ws`, Vite, Vitest or dotenv.
+- One server process on the laptop using `Bun.serve`: `routes` for pages and uploads, built-in `websocket` for live state. Bun loads `.env` itself.
+- TypeScript and React, bundled by Bun through HTML imports. Two views: `/` for the big screen, `/speel` for phones.
+- `qrcode` for the join code. No `sharp`: phones resize photos before upload, and the server only checks type and size.
+- No database: files on disk.
+
+Commands (once the code exists): `bun install`, `bun run dev`, `bun start`, `bun test`.
 
 Planned layout: `server/`, `client/`, `shared/` (types for state and messages), `data/` (gitignored).
 
@@ -40,8 +44,9 @@ Planned layout: `server/`, `client/`, `shared/` (types for state and messages), 
 ## Phone gotchas
 
 - Phones open `http://<laptop-LAN-IP>:3000`, which is not a secure context, so `getUserMedia` does not work. Use `<input type="file" accept="image/*">` for upload, and one with `capture` for the camera.
-- iPhone photos can be HEIC, and prebuilt `sharp` cannot decode those. Resize in the browser through a canvas to JPEG, max 1536 px on the long side, before upload.
+- iPhone photos can be HEIC, which the server does not decode. Resize in the browser through a canvas to JPEG, max 1536 px on the long side, before upload.
 - Font size at least 16 px in inputs, otherwise iOS zooms in. Use `100dvh` and safe-area insets.
+- Bind the server to `0.0.0.0`, otherwise phones cannot reach it. The laptop's firewall may ask for permission the first time.
 - The QR code must hold the LAN address, never `localhost`. Laptops can have several interfaces, so let the host choose.
 - Guest Wi-Fi often isolates devices from each other. The fallback is a phone hotspot or a tunnel.
 
