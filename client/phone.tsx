@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ranking, type EntryView, type View } from "../shared/types.ts";
+import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
 import { toJpeg, uploadImage, useGame, type GameClient } from "./net.ts";
 import { Avatar, Confetti, Loader, nameOf, names, playerOf, points, Progress, waitingFor } from "./ui.tsx";
 
@@ -8,7 +8,7 @@ export function Phone() {
   const { view, online, error } = game;
   return (
     <div className="phone">
-      {!view ? <Loader>Verbinden…</Loader> : view.meId ? <Playing game={game} view={view} /> : <main><JoinForm game={game} /></main>}
+      {!view ? <Loader>Verbinden…</Loader> : view.meId ? <Playing game={game} view={view} /> : <main><Entrance game={game} view={view} /></main>}
       {view && !online && <div className="toast">Verbinding kwijt. We proberen het opnieuw…</div>}
       {error && <div className="toast" role="alert">{error}</div>}
     </div>
@@ -69,6 +69,40 @@ function usePhoto(max: number, square: boolean, onError: (msg: string) => void) 
     }
   };
   return { photo, choose };
+}
+
+/** Earlier players tap their name; new ones fill in the form. */
+function Entrance({ game, view }: { game: GameClient; view: View }) {
+  const known = view.accounts.find((a) => a.id === view.knownId);
+  const [step, setStep] = useState<"me" | "list" | "new">(view.accounts.length ? "me" : "new");
+  const enter = (a: AccountView) => game.send({ t: "rejoin", id: a.id });
+  if (!view.accounts.length || step === "new")
+    return (
+      <div className="stack">
+        <JoinForm game={game} />
+        {view.accounts.length > 0 && <button className="button small quiet" onClick={() => setStep("list")}>Terug</button>}
+      </div>
+    );
+  if (known && step === "me")
+    return (
+      <div className="stack hello">
+        <Avatar player={{ ...known, connected: true }} />
+        <h2>Dag {known.name}!</h2>
+        <button className="button primary" onClick={() => enter(known)}>Meedoen!</button>
+        <button className="button small quiet" onClick={() => setStep("list")}>Ik ben iemand anders</button>
+      </div>
+    );
+  return (
+    <div className="stack">
+      <h2>Wie ben jij?</h2>
+      <ul className="accounts">
+        {view.accounts.map((a) => (
+          <li key={a.id}><button onClick={() => enter(a)}><Avatar player={{ ...a, connected: true }} />{a.name}</button></li>
+        ))}
+      </ul>
+      <button className="button primary" onClick={() => setStep("new")}>Ik ben nieuw</button>
+    </div>
+  );
 }
 
 function JoinForm({ game, onDone }: { game: GameClient; onDone?: () => void }) {

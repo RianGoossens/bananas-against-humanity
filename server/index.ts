@@ -1,11 +1,14 @@
-import { existsSync, readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
+import { join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
 import type { ClientMessage, ServerMessage } from "../shared/types.ts";
 import page from "../client/index.html";
+import { accounts, avatarPath, remember } from "./accounts.ts";
 import * as G from "./game.ts";
 import { editImage, MOCK, toWebJpeg } from "./images.ts";
-import { loadLatest, logEvent, newGameId, pathOf, saveFile, saveGame } from "./store.ts";
+import { loadLatest, DATA, logEvent, newGameId, pathOf, saveFile, saveGame } from "./store.ts";
+import { ensureName, hasPhrases, nameClip, phraseFile, VOICE } from "./voice.ts";
 
 const PORT = Number(process.env.PORT || 3000);
 const MAX_UPLOAD = 256 * 1024 * 1024; // originals from modern phones can be large
@@ -15,7 +18,7 @@ if (!MOCK && !process.env.OPENROUTER_API_KEY) {
   process.exit(1);
 }
 
-interface SocketData { playerId: string | null; host: boolean; mayHost: boolean; ready: boolean }
+interface SocketData { playerId: string | null; knownId: string | null; host: boolean; mayHost: boolean; ready: boolean }
 type Socket = ServerWebSocket<SocketData>;
 
 const sockets = new Set<Socket>();
@@ -41,8 +44,17 @@ function joinUrls() {
 const send = (ws: Socket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
 function broadcast() {
-  const ctx = { connected, warning, joinUrls: joinUrls() };
-  for (const ws of sockets) if (ws.data.ready) send(ws, { t: "state", view: G.viewFor(game, ws.data, ctx) });
+  const ctx = {
+    connected, warning, joinUrls: joinUrls(),
+    // The version makes the browser fetch a new clip after a rename.
+    voice: (p: G.Player) => (nameClip(p.name) ? `/voice/name/${p.id}?v=${encodeURIComponent(p.name)}` : null),
+    accounts: accounts
+      .filter((a) => !connected.has(a.id))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((a) => ({ id: a.id, name: a.name, avatar: a.avatar ? `/img/avatar/${a.id}?v=${a.avatar}` : null })),
+  };
+  for (const ws of sockets)
+    if (ws.data.ready) send(ws, { t: "state", view: G.viewFor(game, ws.data, { ...ctx, knownId: ws.data.knownId }) });
 }
 
 function changed(event: string, data: Record<string, unknown> = {}) {
@@ -54,6 +66,26 @@ function changed(event: string, data: Record<string, unknown> = {}) {
 function updateConnected() {
   connected.clear();
   for (const ws of sockets) if (ws.data.playerId) connected.add(ws.data.playerId);
+}
+
+/** Makes the announcer clip for a new name; the game never waits for it. */
+async function prepareVoice(name: string) {
+  if (nameClip(name)) return;
+  try {
+    await ensureName(name);
+    broadcast();
+  } catch (e) {
+    logEvent(game, "voice_failed", { name, error: String(e) });
+  }
+}
+
+function seat(ws: Socket, player: G.Player) {
+  ws.data.playerId = ws.data.knownId = player.id;
+  updateConnected();
+  remember(player);
+  send(ws, { t: "welcome", token: player.token });
+  changed("join", { playerId: player.id, name: player.name });
+  void prepareVoice(player.name);
 }
 
 // ---------- image generation ----------
@@ -106,6 +138,7 @@ function handle(ws: Socket, m: ClientMessage) {
     case "hello": {
       ws.data.host = m.host === true && ws.data.mayHost;
       ws.data.playerId = ws.data.host ? null : (G.byToken(game, m.token)?.id ?? null);
+      ws.data.knownId = accounts.find((a) => a.token === m.token)?.id ?? null;
       ws.data.ready = true;
       updateConnected();
       if (ws.data.playerId) logEvent(game, "connect", { playerId: ws.data.playerId });
@@ -113,11 +146,20 @@ function handle(ws: Socket, m: ClientMessage) {
     }
     case "join": {
       if (host) return;
-      const player = G.join(game, m.name, m.token, connected);
-      ws.data.playerId = player.id;
-      updateConnected();
-      send(ws, { t: "welcome", token: player.token });
-      return changed("join", { playerId: player.id, name: player.name });
+      // Typing the name of an earlier account means it is the same person.
+      const typed = String(m.name ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+      const account = accounts.find((a) => a.name.toLowerCase() === typed);
+      if (account && account.id !== me && G.active(game).every((p) => p.id !== account.id)) {
+        if (me) throw new G.GameError("Die naam is al bezet. Kies een andere.");
+        return seat(ws, G.rejoin(game, account, connected));
+      }
+      return seat(ws, G.join(game, m.name, me ? m.token : null, connected));
+    }
+    case "rejoin": {
+      if (host || me) return;
+      const account = accounts.find((a) => a.id === m.id);
+      if (!account) throw new G.GameError("Die speler bestaat niet meer.");
+      return seat(ws, G.rejoin(game, account, connected));
     }
     case "prompt": {
       if (!me) return;
@@ -157,12 +199,7 @@ function handle(ws: Socket, m: ClientMessage) {
       return changed("remove", { playerId: m.id });
     case "newGame": {
       const old = game;
-      const fresh = G.newGame(newGameId(), old);
-      for (const p of fresh.players) {
-        const file = `avatars/${p.id}-${p.avatar}.jpg`;
-        if (p.avatar && existsSync(pathOf(old.id, file))) saveFile(fresh.id, file, readFileSync(pathOf(old.id, file)));
-      }
-      game = fresh;
+      game = G.newGame(newGameId(), old);
       return changed("new_game", { previous: old.id });
     }
   }
@@ -203,13 +240,15 @@ const server = Bun.serve<SocketData>({
     "/ws": (req: Request, srv: Server<SocketData>) => {
       const origin = req.headers.get("origin");
       if (origin && new URL(origin).host !== req.headers.get("host")) return fail(403, "Verkeerde herkomst.");
-      const data: SocketData = { playerId: null, host: false, ready: false, mayHost: isLaptop(req, srv) };
+      const data: SocketData = { playerId: null, knownId: null, host: false, ready: false, mayHost: isLaptop(req, srv) };
       return srv.upgrade(req, { data }) ? undefined : fail(400, "WebSocket verwacht.");
     },
     "/api/avatar": {
       POST: (req: Request) => upload(req, (player, bytes) => {
         player.avatar++;
-        saveFile(game.id, `avatars/${player.id}-${player.avatar}.jpg`, bytes);
+        mkdirSync(join(DATA, "avatars"), { recursive: true });
+        writeFileSync(avatarPath(player.id, player.avatar), bytes);
+        remember(player);
         changed("avatar", { playerId: player.id });
         return `/api/original?for=avatar&n=${player.avatar}`;
       }),
@@ -241,10 +280,20 @@ const server = Bun.serve<SocketData>({
         return Response.json({ ok: true });
       },
     },
+    "/voice/:kind/:id": async (req: Bun.BunRequest<"/voice/:kind/:id">) => {
+      const { kind, id } = req.params;
+      const player = game.players.find((p) => p.id === id);
+      const path = kind === "phrase" ? phraseFile(id) : player && nameClip(player.name);
+      if (!path || !(await Bun.file(path).exists())) return fail(404, "Niet gevonden.");
+      return new Response(Bun.file(path));
+    },
     "/img/:kind/:id": (req: Bun.BunRequest<"/img/:kind/:id">) => {
-      const file = G.imageFile(game, req.params.kind, req.params.id);
-      if (!file) return fail(404, "Niet gevonden.");
-      return new Response(Bun.file(pathOf(game.id, file)), {
+      const { kind, id } = req.params;
+      const account = kind === "avatar" ? accounts.find((a) => a.id === id && a.avatar) : null;
+      const file = G.imageFile(game, kind, id);
+      const path = account ? avatarPath(id, account.avatar) : file && pathOf(game.id, file);
+      if (!path) return fail(404, "Niet gevonden.");
+      return new Response(Bun.file(path), {
         headers: { "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
       });
     },
@@ -276,6 +325,8 @@ const server = Bun.serve<SocketData>({
 if (restored && game.phase === "prompting") {
   for (const e of G.currentTurn(game)!.entries) if (e.status === "making") void generate(e);
 }
+for (const p of G.active(game)) void prepareVoice(p.name);
+if (!hasPhrases()) console.warn(`No announcer lines for voice "${VOICE}". Run: bun run voice`);
 logEvent(game, restored ? "server_restart" : "server_start", { mock: MOCK });
 
 console.log(`

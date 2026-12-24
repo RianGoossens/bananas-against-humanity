@@ -8,9 +8,13 @@ export interface PlayerView {
   id: string;
   name: string;
   avatar: string | null;
+  /** Clip of the announcer saying this name, once it is ready. */
+  voice: string | null;
   score: number;
   connected: boolean;
 }
+
+export type AccountView = Pick<PlayerView, "id" | "name" | "avatar">;
 
 export interface EntryView {
   id: string;
@@ -48,11 +52,16 @@ export interface View {
   highlights: Highlight[];
   warning: string | null;
   joinUrls: string[];
+  /** For phones that have not joined: people who played before. */
+  accounts: AccountView[];
+  /** The account this phone used last time. */
+  knownId: string | null;
 }
 
 export type ClientMessage =
   | { t: "hello"; token: string | null; host: boolean }
   | { t: "join"; name: string; token: string | null }
+  | { t: "rejoin"; id: string }
   | { t: "prompt"; text: string; turn: number }
   | { t: "view"; id: string | null }
   | { t: "pick"; id: string }

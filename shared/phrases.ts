@@ -1,0 +1,19 @@
+/** Pre-made announcer lines. After a change run `bun run voice` to make the audio. */
+export const PHRASES = {
+  welcome: "Welkom,",
+  start: "We gaan beginnen!",
+  judge: "jij bent de jury! Kies een foto.",
+  think: "Verzin iets geks!",
+  waiting: "We wachten op jou,",
+  failed: "Oeps, dat lukte niet. Probeer het nog eens,",
+  ready: "Alle foto's zijn klaar!",
+  choose: "jij mag de winnaar kiezen!",
+  winsTurn: "wint deze beurt!",
+  third: "Op de derde plaats,",
+  second: "Op de tweede plaats,",
+  won: "heeft gewonnen!",
+  wonTogether: "hebben gewonnen!",
+  tie: "Het is gelijkspel!",
+  and: "en",
+} as const;
+export type Phrase = keyof typeof PHRASES;

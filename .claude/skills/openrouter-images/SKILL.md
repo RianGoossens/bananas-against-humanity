@@ -42,6 +42,7 @@ Header: `Authorization: Bearer $OPENROUTER_API_KEY`.
 - Use `media_type` for the file extension; do not assume PNG.
 - `image_edit_details` is over 1 MB of opaque state for follow-up edits. Drop it; do not store or log it.
 - Errors look like `{ "error": { "code": 429, "message": "..." } }`. Documented codes: 400, 401, 402 (no credit), 403, 404, 413, 429, 500, 502, 524, 529.
+- A 402 with `metadata.reason` = `in_flight_budget_exhausted` is temporary: too many requests at once for the current credit. Wait for `Retry-After` and retry (`server/openrouter.ts`). Other 402s mean the credit is gone. A higher balance allows more at once.
 - We have not seen a content refusal yet, so its shape is unknown. Treat any response without `data[0].b64_json` as a failure and store the body.
 
 ## Cost and speed
@@ -51,9 +52,13 @@ About $0.06 and 12 to 22 seconds per edit at 2K (1K: $0.043 and 10 seconds). A r
 ## Handling in the game
 
 - Run a turn's generations in parallel, starting each when its prompt arrives.
-- Timeout 120 s. Retry once on 429, 5xx or a network error; never on 400, 401, 402 or 403.
+- Timeout 120 s. Retry once on 429, 5xx or a network error; never on 400, 401, 403 or a real 402.
 - On a final failure, tell the player in Dutch and let them write a new prompt. On 401 or 402, also warn on the big screen, since every later call will fail too.
 - Store every attempt with prompt, duration, cost and error.
+
+## Speech
+
+`POST /api/v1/audio/speech` with `model`, `input`, `voice`, `response_format`, and `instructions` for Gemini. Returns raw audio. Voices are set up in `server/voice.ts`. Very short lines sometimes come out garbled: check new clips by transcribing them (`POST /api/v1/audio/transcriptions`, model `elevenlabs/scribe-v3`) and remake the bad ones.
 
 ## In a Claude Code cloud session
 

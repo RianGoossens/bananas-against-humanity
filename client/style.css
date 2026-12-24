@@ -92,6 +92,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .dots button { font-size: 2.6rem; line-height: 1; width: 4.5rem; height: 3.2rem; border-radius: 1rem; background: #ffffff1f; } .dots button:disabled { opacity: .25; }
 .by { font-weight: 800; color: var(--banana); }
 
+.hello { align-items: stretch; text-align: center; } .hello .avatar { --s: 8rem; margin: auto; }
+.accounts { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.accounts button { width: 100%; height: 100%; display: grid; justify-items: center; align-content: center; gap: .4rem; padding: .9rem .5rem; border-radius: 1rem; background: #ffffff1a; font-weight: 800; font-size: 1.2rem; overflow-wrap: anywhere; }
+.accounts .avatar { --s: 4.5rem; }
+
 /* ---------- big screen, sized to the viewport ---------- */
 .screen { height: 100dvh; overflow: hidden; display: flex; flex-direction: column; font-size: clamp(16px, 1.35vw, 34px); }
 .screen .button { font-size: 1.15em; } .screen .button.small { font-size: .9em; }
@@ -170,7 +175,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .final h1 { font-size: 3em; color: var(--banana); }
 .podium { display: flex; align-items: flex-end; justify-content: center; gap: .8em; min-height: 22em; }
 .step { min-width: 15em; max-width: 42em; animation: climb .8s cubic-bezier(.2, 1.3, .4, 1) both; }
-.step-3 { animation-delay: .6s } .step-2 { animation-delay: 2.2s } .step-1 { animation-delay: 4s }
+.step-3 { animation-delay: .6s } .step-2 { animation-delay: 4.2s } .step-1 { animation-delay: 8s }
 @keyframes climb { from { opacity: 0; transform: translateY(60%) } }
 .winners { display: flex; flex-wrap: wrap; justify-content: center; gap: .6em; padding-bottom: .6em; }
 .winners > div { display: grid; justify-items: center; gap: .2em; font-size: 1.5em; }

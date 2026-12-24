@@ -1,10 +1,13 @@
 import sharp from "sharp";
+import { isBusy402, retryDelay } from "./openrouter.ts";
 
 // Image edits through OpenRouter. API notes: .claude/skills/openrouter-images/SKILL.md
 const MODEL = process.env.IMAGE_MODEL || "google/gemini-nano-banana-3";
 const RESOLUTION = process.env.IMAGE_RESOLUTION || "2K";
 export const MOCK = process.env.MOCK_IMAGES === "1";
 const TIMEOUT_MS = 120_000;
+/** Keep waiting this long for a free slot at OpenRouter. */
+const BUSY_MS = 180_000;
 
 /** What browsers get to see. The full result stays on disk. */
 export const toWebJpeg = (bytes: Uint8Array) =>
@@ -32,8 +35,11 @@ export async function editImage(photo: Uint8Array, prompt: string): Promise<Edit
     resolution: RESOLUTION,
     input_references: [{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${Buffer.from(photo).toString("base64")}` } }],
   });
-  for (let i = 0; i < 2; i++) {
-    if (i) await Bun.sleep(1500);
+  const begin = Date.now();
+  let failures = 0;
+  while (true) {
+    let wait = 1500;
+    let busy = false;
     const started = Date.now();
     const attempt: Try = { startedAt: new Date(started).toISOString(), ms: 0, status: null };
     result.tries.push(attempt);
@@ -55,14 +61,18 @@ export async function editImage(photo: Uint8Array, prompt: string): Promise<Edit
         result.image = { bytes: Buffer.from(image.b64_json, "base64"), ext: EXT[image.media_type] ?? "png" };
       } else {
         attempt.error = text.slice(0, 4000);
-        result.fatal = res.status === 401 || res.status === 402;
+        busy = isBusy402(res.status, text) && Date.now() - begin < BUSY_MS;
+        if (busy) wait = retryDelay(res, result.tries.length);
+        result.fatal = !busy && (res.status === 401 || res.status === 402);
       }
     } catch (e) {
       attempt.error = String(e);
     }
     attempt.ms = Date.now() - started;
     const retry = attempt.status === null || attempt.status === 429 || attempt.status >= 500;
-    if (result.image || !retry) break;
+    if (result.image) break;
+    if (!busy && (!retry || ++failures >= 2)) break;
+    await Bun.sleep(wait);
   }
   return result;
 }

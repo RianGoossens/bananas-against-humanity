@@ -1,11 +1,15 @@
-// Synthesised sound effects for the big screen, so there are no files to load.
+// Sound effects (synthesised) and the announcer (clips) for the big screen.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { View } from "../shared/types.ts";
+import type { Phrase } from "../shared/phrases.ts";
+import { ranking, type View } from "../shared/types.ts";
+import { Announcer } from "./announcer.ts";
 
 const ctx = new AudioContext();
 const master = ctx.createGain();
 master.gain.value = 0.5;
 master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+
+const announcer = new Announcer(ctx, master);
 
 interface Note { f: number; to?: number; at?: number; len?: number; vol?: number; type?: OscillatorType; wobble?: number }
 
@@ -85,14 +89,66 @@ const play = {
   /** Timed to the podium animation: third, second, first. */
   final: () => {
     tone({ f: 200, to: 420, at: 0.6, len: 0.4, vol: 0.35 });
-    tone({ f: 260, to: 560, at: 2.2, len: 0.4, vol: 0.35 });
-    drumroll(2.7, 1.3);
-    chord([C, E, G, C2], 4.05, 1.4);
-    noise({ at: 4.05, len: 1.2, vol: 0.3, f: 6000 });
+    tone({ f: 260, to: 560, at: 4.2, len: 0.4, vol: 0.35 });
+    drumroll(6.6, 1.4);
+    chord([C, E, G, C2], 8.05, 1.4);
+    noise({ at: 8.05, len: 1.2, vol: 0.3, f: 6000 });
     // We wish you a merry Christmas
-    bells([G, C2, C2, D * 2, C2, 987.77, 880, 880], 0.24, 5.6);
+    bells([G, C2, C2, D * 2, C2, 987.77, 880, 880], 0.24, 12);
   },
 };
+
+/** Announcer line: phrases by key, players by their clip. Skipped when a name has no clip (yet). */
+const phrase = (key: Phrase) => `/voice/phrase/${key}`;
+const voiceOf = (v: View, id: string | null | undefined) => v.players.find((p) => p.id === id)?.voice ?? null;
+
+function announceFinal(v: View) {
+  const place = (rank: number) => ranking(v.players).filter((r) => r.rank === rank && r.player.score > 0).map((r) => r.player.voice);
+  const joined = (clips: (string | null)[]) => clips.flatMap((c, i) => (i && i === clips.length - 1 ? [phrase("and"), c] : [c]));
+  const third = place(3), second = place(2), first = place(1);
+  if (third.length && third.length <= 3) announcer.say([phrase("third"), ...joined(third)], 0.7);
+  if (second.length && second.length <= 3) announcer.say([phrase("second"), ...joined(second)], 4.3);
+  if (first.length > 3) announcer.say([phrase("tie")], 8.6);
+  else if (first.length) announcer.say([...joined(first), phrase(first.length > 1 ? "wonTogether" : "won")], 8.6);
+}
+
+/** Says what just happened. Starts a little after the sound effect. */
+function announce(old: View, now: View) {
+  if (old.gameId !== now.gameId) return announcer.drop();
+  if (old.phase !== now.phase || old.turn !== now.turn) {
+    announcer.drop();
+    const judge = voiceOf(now, now.judgeId);
+    if (now.phase === "photo") {
+      if (old.phase === "lobby") announcer.say([phrase("start")], 2.3);
+      announcer.say([judge, phrase("judge")], 0.6);
+    } else if (now.phase === "prompting") announcer.say([phrase("think")], 0.5);
+    else if (now.phase === "judging") {
+      announcer.say([phrase("ready")], 1.8);
+      announcer.say([judge, phrase("choose")]);
+    } else if (now.phase === "result") {
+      const entry = now.entries.find((e) => e.id === now.winner);
+      announcer.say([voiceOf(now, entry?.playerId), phrase("winsTurn")], 1.2);
+    } else if (now.phase === "final") announceFinal(now);
+    return;
+  }
+  if (now.phase === "final") return;
+  for (const p of now.players) {
+    // Welcome once the clip is there, for everyone who was not in the previous view with one.
+    if (p.voice && !old.players.find((o) => o.id === p.id)?.voice) announcer.say([phrase("welcome"), p.voice], 0.4);
+  }
+  for (const p of now.progress)
+    if (p.status === "failed" && old.progress.find((o) => o.playerId === p.playerId)?.status === "making")
+      announcer.say([phrase("failed"), voiceOf(now, p.playerId)], 1.8);
+}
+
+/** Who should get a friendly reminder: the last ones still typing, or a slow judge. */
+function slowpokes(v: View): (string | null)[] {
+  if (v.phase === "photo" || v.phase === "judging") return [voiceOf(v, v.judgeId)];
+  if (v.phase !== "prompting") return [];
+  const typing = v.progress.filter((p) => p.status === "writing" || p.status === "failed");
+  return typing.length <= 2 ? typing.map((p) => voiceOf(v, p.playerId)) : [];
+}
+const NUDGE_AFTER = 45_000;
 
 /** Plays an effect for whatever changed between two views. */
 function react(old: View, now: View) {
@@ -120,6 +176,7 @@ function react(old: View, now: View) {
 
 export function useSounds(view: View | null) {
   const last = useRef<View | null>(null);
+  const quietSince = useRef(Date.now());
   const [running, setRunning] = useState(ctx.state === "running");
   const [muted, setMuted] = useState(false);
   const on = running && !muted;
@@ -141,8 +198,24 @@ export function useSounds(view: View | null) {
   useEffect(() => {
     const old = last.current;
     last.current = view;
-    if (on && old && view && old !== view) react(old, view);
+    if (view) announcer.preload(view.players.map((p) => p.voice));
+    if (!old || !view || old === view) return;
+    if (old.phase !== view.phase || old.turn !== view.turn) quietSince.current = Date.now();
+    if (on) {
+      react(old, view);
+      announce(old, view);
+    }
   }, [view, on]);
+
+  useEffect(() => {
+    if (!on) { announcer.drop(true); return; }
+    const timer = setInterval(() => {
+      if (!last.current || Date.now() - quietSince.current < NUDGE_AFTER) return;
+      quietSince.current = Date.now();
+      for (const clip of slowpokes(last.current)) announcer.say([phrase("waiting"), clip]);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [on]);
 
   const toggle = useCallback(() => {
     // The click itself may just have unlocked the sound.
