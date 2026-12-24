@@ -1,5 +1,5 @@
 // Pure game rules: no sockets, disk or network in here.
-import { MIN_PLAYERS, type EntryStatus, type Phase, type View } from "../shared/types.ts";
+import { MIN_PLAYERS, type AccountView, type EntryStatus, type Phase, type View } from "../shared/types.ts";
 
 export const MAX_NAME = 40;
 /** Only guards against accidental huge pastes. */
@@ -79,6 +79,20 @@ export function join(g: Game, rawName: unknown, token: string | null, connected:
     return known;
   }
   const player: Player = { id: uid(), token: uid(), name, avatar: 0, score: 0, removed: false };
+  g.players.push(player);
+  return player;
+}
+
+/** Someone who played before takes their account, in this game or a new one. */
+export function rejoin(g: Game, account: Pick<Player, "id" | "token" | "name" | "avatar">, connected: Set<string>): Player {
+  if (connected.has(account.id)) throw new GameError(`${account.name} speelt al mee op een andere telefoon.`);
+  const known = g.players.find((p) => p.id === account.id);
+  if (known) {
+    known.removed = false;
+    return known;
+  }
+  const { id, token, name, avatar } = account;
+  const player: Player = { id, token, name, avatar, score: 0, removed: false };
   g.players.push(player);
   return player;
 }
@@ -217,10 +231,6 @@ export function remove(g: Game, playerId: string, connected: Set<string>) {
 
 /** Finds the file behind a public image id. */
 export function imageFile(g: Game, kind: string, id: string): string | null {
-  if (kind === "avatar") {
-    const p = g.players.find((p) => p.id === id);
-    return p?.avatar ? `avatars/${p.id}-${p.avatar}.jpg` : null;
-  }
   for (const t of g.turns) {
     if (kind === "photo" && t.photoId === id) return t.photo;
     if (kind === "entry") {
@@ -234,7 +244,7 @@ export function imageFile(g: Game, kind: string, id: string): string | null {
 export function viewFor(
   g: Game,
   who: { playerId: string | null; host: boolean },
-  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[] },
+  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null },
 ): View {
   const turn = currentTurn(g);
   const entryUrl = (id: string) => `/img/entry/${id}`;
@@ -255,6 +265,7 @@ export function viewFor(
     players: listed.map((p) => ({
       id: p.id, name: p.name, score: p.score, connected: ctx.connected.has(p.id),
       avatar: p.avatar ? `/img/avatar/${p.id}?v=${p.avatar}` : null,
+      voice: who.host ? ctx.voice(p) : null,
     })),
     photo: turn?.photo ? `/img/photo/${turn.photoId}` : null,
     progress: turn && g.phase === "prompting"
@@ -281,5 +292,7 @@ export function viewFor(
       : [],
     warning: who.host ? ctx.warning : null,
     joinUrls: who.host ? ctx.joinUrls : [],
+    accounts: who.host || who.playerId ? [] : ctx.accounts,
+    knownId: ctx.knownId,
   };
 }

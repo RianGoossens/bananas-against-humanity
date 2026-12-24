@@ -10,7 +10,7 @@ function setup(names = ["An", "Bo", "Cas", "Dirk"], rounds: number | null = 1) {
   G.start(g, rounds, on);
   return { g, ps, on };
 }
-const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [] });
+const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], voice: () => null, accounts: [], knownId: null });
 
 function toJudging(g: G.Game) {
   const t = G.currentTurn(g)!;
@@ -105,7 +105,21 @@ test("names: duplicates refused, a lost seat can be reclaimed during the game", 
   expect(G.join(g, "an", null, on)).toBe(ps[0]!);
 });
 
+test("an earlier account can join a new game once, with its own id", () => {
+  const g = G.newGame("new");
+  const on = new Set<string>();
+  const account = { id: "x", token: "tok", name: "Oma", avatar: 2 };
+  const p = G.rejoin(g, account, on);
+  expect(p).toMatchObject({ id: "x", token: "tok", avatar: 2, score: 0 });
+  on.add("x");
+  expect(() => G.rejoin(g, account, on)).toThrow();
+  on.clear();
+  p.score = 3;
+  expect(G.rejoin(g, account, on)).toBe(p);
+  expect(g.players.length).toBe(1);
+});
+
 test("ties share a rank", () => {
-  const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, connected: true });
+  const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, voice: null, connected: true });
   expect(ranking([p("a", 1), p("b", 3), p("c", 3), p("d", 0)]).map((r) => r.rank)).toEqual([1, 1, 3, 4]);
 });

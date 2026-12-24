@@ -1,9 +1,9 @@
-import type { PlayerView, View } from "../shared/types.ts";
+import type { AccountView, View } from "../shared/types.ts";
 
 const COLORS = ["#e4572e", "#2e86ab", "#a23b72", "#f18f01", "#3b8b5a", "#7353ba", "#c8553d", "#00798c"];
 const colorOf = (id: string) => COLORS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
 
-export function Avatar({ player }: { player: PlayerView | undefined }) {
+export function Avatar({ player }: { player: (AccountView & { connected: boolean }) | undefined }) {
   if (!player) return null;
   return (
     <span className={`avatar ${player.connected ? "" : "away"}`} style={{ background: colorOf(player.id) }}>

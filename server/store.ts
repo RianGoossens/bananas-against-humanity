@@ -3,7 +3,8 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { dirname, join } from "node:path";
 import type { Game } from "./game.ts";
 
-const ROOT = join(process.env.DATA_DIR ?? join(import.meta.dir, "..", "data"), "games");
+export const DATA = process.env.DATA_DIR ?? join(import.meta.dir, "..", "data");
+const ROOT = join(DATA, "games");
 const RESTORE_WITHIN_MS = 12 * 60 * 60 * 1000;
 
 export const pathOf = (gameId: string, file: string) => join(ROOT, gameId, file);

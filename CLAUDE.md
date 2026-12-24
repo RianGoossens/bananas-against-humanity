@@ -32,7 +32,7 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 
 Commands: `bun install`, `bun start`, `bun run mock` (free fake images), `bun run dev` (reloads), `bun test`, `bun run typecheck`. `NEW_GAME=1 bun start` ignores the saved game; `PUBLIC_URL` sets a tunnel address for the QR code.
 
-Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop), `client/phone.tsx`, `client/net.ts`, `client/sounds.ts` (synthesised effects, laptop only); `shared/types.ts`; `data/` (gitignored).
+Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop), `client/phone.tsx`, `client/net.ts`, `client/sounds.ts` (synthesised effects, laptop only), `client/announcer.ts` (voice clips); `server/accounts.ts`, `server/voice.ts`; `assets/voice/` (committed lines); `shared/types.ts`; `data/` (gitignored).
 
 ## Architecture rules
 
@@ -41,6 +41,12 @@ Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `serve
 - **Reconnecting must work.** Phones lock, switch apps and drop Wi-Fi constantly. Keep a player token in `localStorage`; on reconnect send the full current state. A server restart should restore the game from disk.
 - **Only the laptop is the host**: host actions need a loopback connection to `localhost`. Other devices opening `/` go to `/speel`.
 - **Validate that the sender may do the action**: only the judge picks, only in the right phase.
+
+## Accounts and announcer
+
+- Players are remembered in `data/accounts.json`. A returning phone gets one button; another phone can pick a name from the list. There is no password, on purpose: this is a family game. An account that is connected cannot be taken.
+- The announcer joins fixed clips (`shared/phrases.ts`, `assets/voice/<voice>/`) with a clip of the player's name. `bun run voice` makes missing lines. Name clips are made once, when someone joins, and kept in `data/voice/`. The game never waits for the voice: no clip, no line.
+- `VOICE` in `.env` picks the voice. Default: `vlaamsevrouw` (Gemini, Aoede).
 
 ## Phone gotchas
 
@@ -53,7 +59,7 @@ Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `serve
 
 ## Storage
 
-Everything is kept for later debugging, including failures. See the `debug-game` skill for the layout. These are private family photos: never commit `data/`, never upload it anywhere except the image to be edited to OpenRouter.
+Everything is kept for later debugging, including failures. See the `debug-game` skill for the layout. These are private family photos: never commit `data/`, never upload it anywhere except the image to be edited and the names to be spoken, both to OpenRouter.
 
 ## Conventions
 

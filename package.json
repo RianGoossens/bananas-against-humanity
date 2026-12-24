@@ -6,6 +6,7 @@
     "start": "bun server/index.ts",
     "dev": "DEV=1 bun --watch server/index.ts",
     "mock": "MOCK_IMAGES=1 bun server/index.ts",
+    "voice": "bun server/make-voice.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },

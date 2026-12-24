@@ -8,10 +8,13 @@ description: Where games are stored and how to investigate them. Use when someth
 Layout (written by `server/store.ts` and `server/index.ts`):
 
 ```
+data/accounts.json             everyone who ever played; delete an entry (server stopped) to forget someone
+data/avatars/<playerId>-<version>.jpg
+data/voice/<voice>/            spoken names
 data/games/<YYYY-MM-DD_HHmmss>-<id>/
   game.json        latest full state, used to restore after a restart
   events.jsonl     append-only log, one JSON object per line
-  avatars/<playerId>-<version>.jpg      plus -original.<ext>
+  avatars/<playerId>-<version>-original.<ext>   untouched profile picture
   turns/<001>/
     original.<ext>              untouched file from the phone
     photo.jpg                   2048 px version, sent to the model
