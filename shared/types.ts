@@ -20,8 +20,11 @@ export interface EntryView {
   id: string;
   url: string;
   prompt: string;
-  /** Only present once the judge has chosen. */
+  /** Whether this client liked it. */
+  liked: boolean;
+  /** Maker and like count: only present once the judge has chosen. */
   playerId?: string;
+  likes?: number;
 }
 
 export interface Highlight {
@@ -29,6 +32,7 @@ export interface Highlight {
   url: string;
   prompt: string;
   playerId: string;
+  likes: number;
 }
 
 /** Everything one client may see. Built per client by the server. */
@@ -50,6 +54,8 @@ export interface View {
   viewing: string | null;
   winner: string | null;
   highlights: Highlight[];
+  /** Most liked of the whole game, several when tied. Only at the end. */
+  favourites: Highlight[];
   warning: string | null;
   joinUrls: string[];
   /** For phones that have not joined: people who played before. */
@@ -65,6 +71,7 @@ export type ClientMessage =
   | { t: "prompt"; text: string; turn: number }
   | { t: "view"; id: string | null }
   | { t: "pick"; id: string }
+  | { t: "like"; id: string; on: boolean }
   | { t: "next"; turn: number }
   | { t: "start"; rounds: number | null }
   | { t: "skip"; turn: number }

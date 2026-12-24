@@ -11,6 +11,9 @@ master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
 
 const announcer = new Announcer(ctx, master);
 
+/** Seconds after the end of the game when the audience prize appears. */
+export const PRIZE_AT = 13;
+
 interface Note { f: number; to?: number; at?: number; len?: number; vol?: number; type?: OscillatorType; wobble?: number }
 
 function tone({ f, to, at = 0, len = 0.2, vol = 0.3, type = "triangle", wobble }: Note) {
@@ -86,15 +89,16 @@ const play = {
   reveal: () => { drumroll(0.4, 0.9); chord([C, E, G], 1.35, 0.8); noise({ at: 1.35, len: 0.7, vol: 0.25, f: 6000 }); },
   slide: () => tone({ f: 700, to: 1000, len: 0.07, vol: 0.2, type: "sine" }),
   winner: () => { chord([C, E, G], 0, 0.16); chord([C, E, G], 0.18, 0.16); chord([C, E, G], 0.36, 0.16); chord([E, G, C2], 0.54, 1.1); noise({ at: 0.54, len: 0.9, vol: 0.25, f: 6000 }); },
-  /** Timed to the podium animation: third, second, first. */
-  final: () => {
+  /** Timed to the podium animation: third, second, first, then the audience prize. */
+  final: (prize: boolean) => {
     tone({ f: 200, to: 420, at: 0.6, len: 0.4, vol: 0.35 });
     tone({ f: 260, to: 560, at: 4.2, len: 0.4, vol: 0.35 });
     drumroll(6.6, 1.4);
     chord([C, E, G, C2], 8.05, 1.4);
     noise({ at: 8.05, len: 1.2, vol: 0.3, f: 6000 });
     // We wish you a merry Christmas
-    bells([G, C2, C2, D * 2, C2, 987.77, 880, 880], 0.24, 12);
+    bells([G, C2, C2, D * 2, C2, 987.77, 880, 880], 0.24, prize ? PRIZE_AT + 6 : 12);
+    if (prize) { chord([F, 880, C2], PRIZE_AT, 0.3); chord([G, 987.77, D * 2], PRIZE_AT + 0.3, 1); }
   },
 };
 
@@ -110,6 +114,8 @@ function announceFinal(v: View) {
   if (second.length && second.length <= 3) announcer.say([phrase("second"), ...joined(second)], 4.3);
   if (first.length > 3) announcer.say([phrase("tie")], 8.6);
   else if (first.length) announcer.say([...joined(first), phrase(first.length > 1 ? "wonTogether" : "won")], 8.6);
+  const makers = [...new Set(v.favourites.map((h) => h.playerId))];
+  if (makers.length && makers.length <= 3) announcer.say([phrase("audience"), ...joined(makers.map((id) => voiceOf(v, id)))], PRIZE_AT + 0.9);
 }
 
 /** Says what just happened. Starts a little after the sound effect. */
@@ -161,7 +167,7 @@ function react(old: View, now: View) {
     else if (now.phase === "prompting") play.shutter();
     else if (now.phase === "judging") play.reveal();
     else if (now.phase === "result") play.winner();
-    else if (now.phase === "final") play.final();
+    else if (now.phase === "final") play.final(now.favourites.length > 0);
     return;
   }
   for (const p of now.progress) {

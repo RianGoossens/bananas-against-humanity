@@ -119,6 +119,33 @@ test("an earlier account can join a new game once, with its own id", () => {
   expect(g.players.length).toBe(1);
 });
 
+test("likes: not your own, not by the judge, once each, secret until the choice", () => {
+  const { g, ps, on } = setup();
+  const t = toJudging(g);
+  const [a, b, c] = t.participants as [string, string, string];
+  const of = (id: string) => t.entries.find((e) => e.playerId === id)!;
+  expect(G.like(g, a, of(a).id, true)).toBe(false);
+  expect(G.like(g, t.judgeId, of(a).id, true)).toBe(false);
+  G.like(g, b, of(a).id, true);
+  G.like(g, b, of(a).id, true);
+  G.like(g, c, of(a).id, true);
+  G.like(g, a, of(b).id, true);
+  G.like(g, a, of(c).id, true);
+  G.like(g, a, of(c).id, false);
+  for (const p of ps) {
+    const v = G.viewFor(g, { playerId: p.id, host: false }, ctx(on));
+    expect(v.entries.some((e) => "likes" in e || "playerId" in e)).toBe(false);
+    expect(v.entries.find((e) => e.id === of(a).id)!.liked).toBe(p.id === b || p.id === c);
+    expect(v.favourites).toEqual([]);
+  }
+  G.pick(g, t.judgeId, of(b).id);
+  expect(G.like(g, b, of(c).id, true)).toBe(false);
+  G.stop(g);
+  const v = G.viewFor(g, { playerId: null, host: true }, ctx(on));
+  expect(v.favourites.map((h) => [h.playerId, h.likes])).toEqual([[a, 2]]);
+  expect(v.players.find((p) => p.id === a)!.score).toBe(0);
+});
+
 test("ties share a rank", () => {
   const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, voice: null, connected: true });
   expect(ranking([p("a", 1), p("b", 3), p("c", 3), p("d", 0)]).map((r) => r.rank)).toEqual([1, 1, 3, 4]);

@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { MIN_PLAYERS, ranking, type ClientMessage, type View } from "../shared/types.ts";
 import { useGame } from "./net.ts";
-import { useSounds } from "./sounds.ts";
+import { PRIZE_AT, useSounds } from "./sounds.ts";
 import { Avatar, Confetti, Loader, nameOf, playerOf, points, Progress } from "./ui.tsx";
 
 type Send = (m: ClientMessage) => void;
@@ -196,6 +196,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
             <button key={e.id} className={e.id === view.winner ? "won" : ""} style={{ animationDelay: `${i * 0.15}s` }} onClick={() => show(e.id)}>
               <img src={e.url} alt="" onLoad={(ev) => setRatio(ev.currentTarget.naturalWidth / ev.currentTarget.naturalHeight)} />
               <span>{e.prompt}{result && <b> {nameOf(view, e.playerId)}</b>}</span>
+              {!!e.likes && <em className="hearts">❤️ {e.likes}</em>}
             </button>
           ))}
         </div>
@@ -212,6 +213,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
       </div>
       <footer>
         {result && <div className="maker"><Avatar player={playerOf(view, entry.playerId)} /><b>{nameOf(view, entry.playerId)}{won ? " wint!" : ""}</b></div>}
+        {!!entry.likes && <em className="hearts">❤️ {entry.likes}</em>}
         <p className={`quote ${entry.prompt.length > 140 ? "long" : ""}`}>“{entry.prompt}”</p>
         <button className="button small quiet" onClick={() => show(null)}>Alle foto's</button>
         {nextButton}
@@ -224,6 +226,13 @@ function Final({ view, send }: { view: View; send: Send }) {
   const list = ranking(view.players);
   const onPodium = list.filter((r) => r.rank <= 3 && r.player.score > 0);
   const rest = list.filter((r) => !onPodium.includes(r));
+  const [prize, setPrize] = useState(false);
+  const hasPrize = view.favourites.length > 0;
+  useEffect(() => {
+    if (!hasPrize) return;
+    const timers = [setTimeout(() => setPrize(true), PRIZE_AT * 1000), setTimeout(() => setPrize(false), (PRIZE_AT + 14) * 1000)];
+    return () => timers.forEach(clearTimeout);
+  }, [hasPrize]);
   return (
     <div className="final">
       <Confetti />
@@ -255,6 +264,21 @@ function Final({ view, send }: { view: View; send: Send }) {
           ))}
         </div>
       )}
+      {prize && (
+        <div className="prize" onClick={() => setPrize(false)}>
+          <Confetti />
+          <h1>❤️ Publieksprijs</h1>
+          <div className="prize-photos">
+            {view.favourites.map((h) => (
+              <figure key={h.url}>
+                <img src={h.url} alt={h.prompt} />
+                <figcaption><Avatar player={playerOf(view, h.playerId)} /><b>{nameOf(view, h.playerId)}</b><span>“{h.prompt}”</span><em>❤️ {h.likes}</em></figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      )}
+      {hasPrize && <button className="button small quiet prize-again" onClick={() => setPrize(true)}>❤️ Publieksprijs</button>}
       <button className="button small quiet again" onClick={() => send({ t: "newGame" })}>Nog een keer!</button>
     </div>
   );

@@ -176,6 +176,9 @@ function handle(ws: Socket, m: ClientMessage) {
       if (!me) return;
       G.pick(game, me, m.id);
       return changed("pick", { playerId: me, entryId: m.id });
+    case "like":
+      if (me && G.like(game, me, m.id, m.on === true)) changed("like", { playerId: me, entryId: m.id, on: m.on === true });
+      return;
     case "next":
       if (!host && me !== G.currentTurn(game)?.judgeId) return;
       G.next(game, connected);
