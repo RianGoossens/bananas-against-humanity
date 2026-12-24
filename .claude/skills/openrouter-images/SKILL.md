@@ -57,6 +57,6 @@ About $0.043 and 10 seconds per edit at 1K (two calls measured). A round with N 
 
 ## In a Claude Code cloud session
 
-The proxy adds the real key. Run the server with `OPENROUTER_API_KEY=proxy-injected NODE_USE_ENV_PROXY=1`. On the laptop, use the real key in `.env`.
+The proxy adds the real key. Run the server with `OPENROUTER_API_KEY=proxy-injected`; Bun's `fetch` uses the proxy by itself. On the laptop, use the real key in `.env`.
 
 Model details: `GET https://openrouter.ai/api/v1/images/models/google/gemini-nano-banana-3/endpoints`. Docs: https://openrouter.ai/docs/api/api-reference/images/generate-an-image.md
