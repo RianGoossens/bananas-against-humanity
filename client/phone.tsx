@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
 import { burst } from "./particles.ts";
 import { toJpeg, uploadImage, useGame, type GameClient } from "./net.ts";
-import { Avatar, Celebrate, Loader, nameOf, names, playerOf, points, Progress } from "./ui.tsx";
+import { Avatar, Celebrate, Loader, nameOf, names, playerOf, points, Progress, Ranking } from "./ui.tsx";
 
 export function Phone() {
   const game = useGame(false);
@@ -10,7 +10,7 @@ export function Phone() {
   return (
     <div className="phone">
       {!view ? <Loader>Verbinden…</Loader> : view.meId ? <Playing game={game} view={view} /> : <main><Entrance game={game} view={view} /></main>}
-      {view && view.votes.skip && <SkipVote game={game} view={view} />}
+      {view?.meId && view.votes.skip && <SkipVote game={game} view={view} />}
       {view && !online && <div className="toast">Verbinding kwijt. We proberen het opnieuw…</div>}
       {error && <div className="toast" role="alert">{error}</div>}
     </div>
@@ -37,6 +37,7 @@ function Playing({ game, view }: { game: GameClient; view: View }) {
         {view.phase === "photo" && (judging ? <PhotoPicker game={game} /> : <Loader>{judge} kiest een foto…</Loader>)}
         {view.phase === "prompting" && <Prompting game={game} view={view} />}
         {view.phase === "result" && <Result game={game} view={view} />}
+        {view.phase === "standings" && <Standings game={game} view={view} />}
         {view.phase === "final" && <Final view={view} />}
       </main>
     </>
@@ -49,7 +50,7 @@ function SkipVote({ game, view }: { game: GameClient; view: View }) {
   const who = names(view.waitingFor.map((id) => nameOf(view, id)));
   return (
     <div className="skip">
-      <button className="button small" disabled={vote.mine} onClick={() => game.send({ t: "vote", kind: "skip", turn: view.turn })}>
+      <button className="button small" disabled={vote.mine} onClick={() => game.send({ t: "vote", kind: "skip", turn: view.turn, phase: view.phase })}>
         ⏭️ Niet wachten op {who} {vote.count}/{vote.needed}
       </button>
     </div>
@@ -293,16 +294,36 @@ function Result({ game, view }: { game: GameClient; view: View }) {
       <h2>{won ? "Jij wint! 🏆" : `${nameOf(view, winner.playerId)} wint! 🏆`}</h2>
       <img className="photo" src={winner.url} alt={winner.prompt} />
       <p className="quote">“{winner.prompt}”</p>
+      <Continue game={game} view={view} />
+    </div>
+  );
+}
+
+/** Between turns: everyone taps to go on, or votes to stop an infinite game. */
+function Continue({ game, view }: { game: GameClient; view: View }) {
+  const vote = (kind: "ready" | "stop") => game.send({ t: "vote", kind, turn: view.turn, phase: view.phase });
+  return (
+    <>
       {view.votes.ready && (
-        <button className="button primary" disabled={view.votes.ready.mine} onClick={() => game.send({ t: "vote", kind: "ready", turn: view.turn })}>
+        <button className="button primary" disabled={view.votes.ready.mine} onClick={() => vote("ready")}>
           {view.votes.ready.mine ? "Wachten op de rest" : "Verder"} {view.votes.ready.count}/{view.votes.ready.needed} 👍
         </button>
       )}
       {view.votes.stop && (
-        <button className="button small quiet" disabled={view.votes.stop.mine} onClick={() => game.send({ t: "vote", kind: "stop", turn: view.turn })}>
+        <button className="button small quiet" disabled={view.votes.stop.mine} onClick={() => vote("stop")}>
           🏁 Stoppen {view.votes.stop.count}/{view.votes.stop.needed}
         </button>
       )}
+    </>
+  );
+}
+
+function Standings({ game, view }: { game: GameClient; view: View }) {
+  return (
+    <div className="stack">
+      <h2>Tussenstand</h2>
+      <Ranking view={view} />
+      <Continue game={game} view={view} />
     </div>
   );
 }
@@ -314,13 +335,7 @@ function Final({ view }: { view: View }) {
     <div className="stack">
       {mine?.rank === 1 && mine.player.score > 0 && <Celebrate />}
       <h2>{mine?.rank === 1 && mine.player.score > 0 ? "Jij hebt gewonnen!" : `Je bent ${mine?.rank}e geworden`}</h2>
-      <ol className="ranking">
-        {list.map(({ rank, player }) => (
-          <li key={player.id} className={player.id === view.meId ? "me" : ""}>
-            <b>{rank}</b><Avatar player={player} /><span>{player.name}</span><em>{points(player.score)}</em>
-          </li>
-        ))}
-      </ol>
+      <Ranking view={view} />
       {view.favourites.length > 0 && <h3>❤️ Publieksprijs</h3>}
       {view.favourites.map((h) => (
         <figure key={h.url}>

@@ -89,6 +89,7 @@ const play = {
   reveal: () => { drumroll(0.4, 0.9); chord([C, E, G], 1.35, 0.8); noise({ at: 1.35, len: 0.7, vol: 0.25, f: 6000 }); },
   slide: () => tone({ f: 700, to: 1000, len: 0.07, vol: 0.2, type: "sine" }),
   winner: () => { chord([C, E, G], 0, 0.16); chord([C, E, G], 0.18, 0.16); chord([C, E, G], 0.36, 0.16); chord([E, G, C2], 0.54, 1.1); noise({ at: 0.54, len: 0.9, vol: 0.25, f: 6000 }); },
+  standings: () => { for (let i = 0; i < 6; i++) tone({ f: 260 + i * 60, to: 330 + i * 60, at: i * 0.3, len: 0.18, vol: 0.25 }); chord([C, E, G], 2.2, 0.8); },
   /** Timed to the podium animation: third, second, first, then the audience prize. */
   final: (prize: boolean) => {
     tone({ f: 200, to: 420, at: 0.6, len: 0.4, vol: 0.35 });
@@ -134,6 +135,10 @@ function announce(old: View, now: View) {
     } else if (now.phase === "result") {
       const entry = now.entries.find((e) => e.id === now.winner);
       announcer.say([voiceOf(now, entry?.playerId), phrase("winsTurn")], 1.2);
+    } else if (now.phase === "standings") {
+      announcer.say([phrase("standings")], 0.4);
+      const [first, second] = ranking(now.players);
+      if (first && first.player.score > (second?.player.score ?? 0)) announcer.say([first.player.voice, phrase("leads")], 2.6);
     } else if (now.phase === "final") announceFinal(now);
     return;
   }
@@ -167,6 +172,7 @@ function react(old: View, now: View) {
     else if (now.phase === "prompting") play.shutter();
     else if (now.phase === "judging") play.reveal();
     else if (now.phase === "result") play.winner();
+    else if (now.phase === "standings") play.standings();
     else if (now.phase === "final") play.final(now.favourites.length > 0);
     return;
   }

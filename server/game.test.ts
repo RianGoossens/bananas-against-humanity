@@ -31,6 +31,7 @@ test("every player is the judge once per round, then the game ends", () => {
     expect(g.phase).toBe("judging");
     G.pick(g, t.judgeId, t.order[0]!);
     G.next(g, on);
+    if (g.phase === "standings") G.next(g, on);
   }
   expect(judges.length).toBe(8);
   expect(new Set(judges.slice(0, 4)).size).toBe(4);
@@ -43,6 +44,7 @@ test("infinite mode goes on until stopped", () => {
     const t = toJudging(g);
     G.pick(g, t.judgeId, t.order[0]!);
     G.next(g, on);
+    if (g.phase === "standings") G.next(g, on);
   }
   expect(g.round).toBe(6);
   G.stop(g);
@@ -212,4 +214,20 @@ test("an image that is still being made is waited for, even if its player left",
 test("ties share a rank", () => {
   const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, voice: null, connected: true });
   expect(ranking([p("a", 1), p("b", 3), p("c", 3), p("d", 0)]).map((r) => r.rank)).toEqual([1, 1, 3, 4]);
+});
+
+test("standings come after every round except the last", () => {
+  const { g, on } = setup(["An", "Bo"], 2);
+  const phases: G.Game["phase"][] = [];
+  for (let i = 0; i < 4; i++) {
+    const t = toJudging(g);
+    G.pick(g, t.judgeId, t.order[0]!);
+    G.next(g, on);
+    phases.push(g.phase);
+    if (g.phase !== "standings") continue;
+    expect(g.round).toBe(1);
+    G.next(g, on);
+    expect(`${g.phase} ${g.round}`).toBe("photo 2");
+  }
+  expect(phases).toEqual(["photo", "standings", "photo", "final"]);
 });

@@ -114,12 +114,10 @@ function beginTurn(g: Game, present: Set<string>) {
   if (players.length < 2) return void (g.phase = "final");
   const here = players.some((p) => present.has(p.id)) ? players.filter((p) => present.has(p.id)) : players;
   // Players who are away do not hold up the round; they get their turn if they return in time.
-  let waiting = here.filter((p) => !g.judged.includes(p.id));
+  const waiting = here.filter((p) => !g.judged.includes(p.id));
   if (!waiting.length) {
-    if (g.rounds !== null && g.round >= g.rounds) return void (g.phase = "final");
-    g.round++;
-    g.judged = [];
-    waiting = here;
+    // The round is over: the scores first, then next() starts a new round.
+    return void (g.phase = g.rounds !== null && g.round >= g.rounds ? "final" : "standings");
   }
   const judge = waiting[0]!;
   g.judged.push(judge.id);
@@ -218,7 +216,7 @@ export function stopWaiting(g: Game, present: Set<string>) {
     const others = new Set([...present].filter((id) => id !== turn.judgeId));
     beginTurn(g, others);
     // Later in the round they can still have their turn.
-    if (g.phase !== "photo" || g.turns.at(-1)!.round === turn.round) g.judged = g.judged.filter((id) => id !== turn.judgeId);
+    g.judged = g.judged.filter((id) => id !== turn.judgeId);
   } else if (g.phase === "prompting") {
     if (hasResult(g)) beginJudging(g, turn);
   } else if (g.phase === "judging") {
@@ -277,11 +275,16 @@ export function like(g: Game, playerId: string, entryId: string, on: boolean) {
 }
 
 export function next(g: Game, present: Set<string>) {
-  if (g.phase === "result") beginTurn(g, present);
+  if (g.phase === "standings") {
+    g.round++;
+    g.judged = [];
+  } else if (g.phase !== "result") return;
+  beginTurn(g, present);
 }
 
 /** Host: abandon this turn without points. */
 export function skip(g: Game, connected: Set<string>) {
+  if (g.phase === "standings") return next(g, connected);
   if (["photo", "prompting", "judging", "result"].includes(g.phase)) beginTurn(g, connected);
 }
 

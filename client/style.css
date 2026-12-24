@@ -191,6 +191,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01s !important; animation-delay: 0s !important; } }
 .final .avatar.away { opacity: 1; }
 
+.standings { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2em; padding: 0 3em 1.5em; }
+.standings h1 { font-size: 3.6em; color: var(--banana); }
+.standings .ranking { min-height: 0; max-width: 100%; overflow: auto; font-size: min(1.5em, 56vh / var(--rows) / 3.8); grid-auto-columns: minmax(0, 24em); gap: .45em 1em; padding: .2em; }
+.standings .ranking li { min-width: min(17em, 100%); padding: .35em 1em .35em .8em; animation: enter .6s both; }
+.standings .ranking span:not(.avatar) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.standings .ranking em { white-space: nowrap; padding-left: .6em; }
+.standings .first { background: var(--banana); color: var(--ink); }
+
 /* ---------- likes ---------- */
 .like { width: 100%; font-size: 1.5rem; padding: .8em; }
 .like.on { background: var(--berry); color: #fff; animation: beat .35s; }

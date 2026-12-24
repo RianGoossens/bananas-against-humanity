@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { AccountView, View } from "../shared/types.ts";
+import { ranking, type AccountView, type View } from "../shared/types.ts";
 import { cannons } from "./particles.ts";
 
 const COLORS = ["#e4572e", "#2e86ab", "#a23b72", "#f18f01", "#3b8b5a", "#7353ba", "#c8553d", "#00798c"];
@@ -47,6 +47,21 @@ export function Progress({ view }: { view: View }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Everyone from first to last. Your own row stands out on a phone. */
+export function Ranking({ view, columns = 1 }: { view: View; columns?: number }) {
+  const list = ranking(view.players);
+  const rows = Math.ceil(list.length / columns);
+  return (
+    <ol className="ranking" style={{ gridAutoFlow: columns > 1 ? "column" : "row", gridTemplateRows: `repeat(${rows}, auto)`, "--rows": rows } as React.CSSProperties}>
+      {list.map(({ rank, player }, i) => (
+        <li key={player.id} className={`${player.id === view.meId ? "me" : ""} ${rank === 1 && player.score > 0 ? "first" : ""}`} style={{ animationDelay: `${(list.length - 1 - i) * Math.min(0.25, 2 / list.length)}s` }}>
+          <b>{rank}</b><Avatar player={player} /><span>{player.name}</span><em>{points(player.score)}</em>
+        </li>
+      ))}
+    </ol>
   );
 }
 

@@ -122,7 +122,8 @@ export async function toJpeg(file: File, max: number, square = false): Promise<B
   try {
     const img = new Image();
     img.src = url;
-    await img.decode();
+    // Safari sometimes refuses to decode() a large photo that it can draw.
+    await img.decode().catch(() => { if (!img.complete || !img.naturalWidth) throw new Error(); });
     const w = img.naturalWidth, h = img.naturalHeight;
     const side = Math.min(w, h);
     const [sw, sh] = square ? [side, side] : [w, h];

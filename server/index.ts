@@ -159,6 +159,7 @@ function handle(ws: Socket, m: ClientMessage) {
   const host = ws.data.host;
   if (HOST_ACTIONS.has(m.t) && !host) throw new G.GameError("Dat kan alleen op het grote scherm.");
   if ("turn" in m && m.turn !== game.turns.length) return; // late or double click
+  if ("phase" in m && m.phase !== game.phase) return;
 
   switch (m.t) {
     case "ping":
@@ -356,6 +357,10 @@ const server = Bun.serve<SocketData>({
     },
   },
 });
+
+// One unexpected error must not end the party.
+for (const event of ["uncaughtException", "unhandledRejection"])
+  process.on(event, (e) => console.error("Unexpected error, the game goes on:", e));
 
 // Pick up images that were being made when the server stopped.
 if (restored && game.phase === "prompting") {

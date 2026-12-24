@@ -14,7 +14,8 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
    - `judging`: once everyone is done, the big screen and all phones show every result with its prompt, in a fullscreen swipeable gallery. The judge picks one favourite on their phone.
    - `result`: the winner is revealed and gets 1 point.
    - While the judge decides, the others can like results, but not their own. Makers and like counts stay hidden until the judge has chosen.
-4. **End.** After the last round, or when the host presses stop: a fancy top 3 podium, everyone else listed beneath it. Then the most liked image gets the "Publieksprijs": honour only, no points; ties share it.
+4. **Standings.** After every full round except the last: `standings` shows the scores so far on the laptop and phones.
+5. **End.** After the last round, or when the host presses stop: a fancy top 3 podium, everyone else listed beneath it. Then the most liked image gets the "Publieksprijs": honour only, no points; ties share it.
 
 Defaults chosen by Claude, not specified by the user (easy to change):
 - One prompt per turn, no rerolls. A failed or refused generation lets the player try again.
@@ -23,8 +24,9 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - After Start nobody needs the laptop (`server/flow.ts`). Its menu is only a backup.
   - Someone gone for 60 s is left out: another judge is chosen, or the finished images go on. If the judge leaves while choosing, the likes decide. They can come back at any time.
   - After 60 s in a phase, a majority of the others can vote to stop waiting for someone who is still connected.
-  - The result goes on when everyone taps "Verder", or after 40 s. In an infinite game a majority can vote to stop.
-  - When nobody is connected, the game pauses.
+  - The result goes on when everyone taps "Verder", or after 40 s; the standings after 20 s. In an infinite game a majority can vote to stop.
+  - When nobody is connected, the game pauses. After that everyone again gets 60 s to come back.
+  - If the judge is already gone when judging starts, the others still get 60 s to like.
 - Someone who joins mid-game plays from the next turn.
 
 ## Stack

@@ -9,6 +9,8 @@ export const PHRASES = {
   ready: "Alle foto's zijn klaar!",
   choose: "jij mag de winnaar kiezen!",
   winsTurn: "wint deze beurt!",
+  standings: "Dit is de tussenstand!",
+  leads: "staat op kop!",
   third: "Op de derde plaats,",
   second: "Op de tweede plaats,",
   won: "heeft gewonnen!",
