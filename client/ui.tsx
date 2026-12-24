@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import type { AccountView, View } from "../shared/types.ts";
+import { cannons } from "./particles.ts";
 
 const COLORS = ["#e4572e", "#2e86ab", "#a23b72", "#f18f01", "#3b8b5a", "#7353ba", "#c8553d", "#00798c"];
 const colorOf = (id: string) => COLORS[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
@@ -6,7 +8,7 @@ const colorOf = (id: string) => COLORS[[...id].reduce((n, c) => n + c.charCodeAt
 export function Avatar({ player }: { player: (AccountView & { connected: boolean }) | undefined }) {
   if (!player) return null;
   return (
-    <span className={`avatar ${player.connected ? "" : "away"}`} style={{ background: colorOf(player.id) }}>
+    <span data-player={player.id} className={`avatar ${player.connected ? "" : "away"}`} style={{ background: colorOf(player.id) }}>
       {player.avatar ? <img src={player.avatar} alt="" /> : <i>{[...player.name][0]?.toUpperCase()}</i>}
     </span>
   );
@@ -48,20 +50,8 @@ export function Progress({ view }: { view: View }) {
   );
 }
 
-export function Confetti() {
-  return (
-    <div className="confetti" aria-hidden>
-      {Array.from({ length: 70 }, (_, i) => (
-        <i
-          key={i}
-          style={{
-            left: `${(i * 37) % 100}%`,
-            background: ["#ffd23f", "#e63946", "#fff6dc", "#5ec48f"][i % 4],
-            animationDelay: `${((i * 53) % 100) / 30}s`,
-            animationDuration: `${3 + ((i * 29) % 20) / 10}s`,
-          }}
-        />
-      ))}
-    </div>
-  );
+/** Confetti on this phone, once. */
+export function Celebrate() {
+  useEffect(() => cannons(60), []);
+  return null;
 }

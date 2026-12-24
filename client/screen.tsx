@@ -1,9 +1,10 @@
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { MIN_PLAYERS, ranking, type ClientMessage, type View } from "../shared/types.ts";
+import { useEffects } from "./effects.ts";
 import { useGame } from "./net.ts";
 import { PRIZE_AT, useSounds } from "./sounds.ts";
-import { Avatar, Confetti, Loader, nameOf, playerOf, points, Progress } from "./ui.tsx";
+import { Avatar, Loader, nameOf, playerOf, points, Progress } from "./ui.tsx";
 
 type Send = (m: ClientMessage) => void;
 type Sound = ReturnType<typeof useSounds>;
@@ -13,6 +14,7 @@ export function Screen() {
   const [urlIndex, setUrlIndex] = useState(0);
   const sound = useSounds(view);
   useStayAwake();
+  useEffects(view);
   if (!view) return <div className="screen"><Loader>Verbinden…</Loader></div>;
   const url = view.joinUrls[urlIndex % Math.max(1, view.joinUrls.length)] ?? "";
   return (
@@ -223,8 +225,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
   }
   const won = entry.id === view.winner;
   return (
-    <div className="spotlight">
-      {won && <Confetti />}
+    <div className={`spotlight ${won ? "won" : ""}`}>
       <div className="stage">
         <img key={entry.id} src={entry.url} alt={entry.prompt} />
         <figure className="before"><img src={view.photo!} alt="" /><figcaption>Origineel</figcaption></figure>
@@ -253,7 +254,6 @@ function Final({ view, send }: { view: View; send: Send }) {
   }, [hasPrize]);
   return (
     <div className="final">
-      <Confetti />
       <h1>{onPodium.length ? "De uitslag" : "Niemand heeft punten"}</h1>
       <div className="podium">
         {[2, 1, 3].map((rank) => {
@@ -284,7 +284,6 @@ function Final({ view, send }: { view: View; send: Send }) {
       )}
       {prize && (
         <div className="prize" onClick={() => setPrize(false)}>
-          <Confetti />
           <h1>❤️ Publieksprijs</h1>
           <div className="prize-photos">
             {view.favourites.map((h) => (
