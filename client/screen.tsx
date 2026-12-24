@@ -227,7 +227,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
           {view.entries.map((e, i) => (
             <button key={e.id} className={e.id === view.winner ? "won" : ""} style={{ animationDelay: `${i * 0.15}s` }} onClick={() => show(e.id)}>
               <img src={e.url} alt="" onLoad={(ev) => setRatio(ev.currentTarget.naturalWidth / ev.currentTarget.naturalHeight)} />
-              <span>{e.prompt}{result && <b> {nameOf(view, e.playerId)}</b>}</span>
+              <span>{result && <b>{nameOf(view, e.playerId)} </b>}{e.prompt}</span>
               {!!e.likes && <em className="hearts">❤️ {e.likes}</em>}
             </button>
           ))}

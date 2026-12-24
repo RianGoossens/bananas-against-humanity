@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
 import { burst } from "./particles.ts";
 import { toJpeg, uploadImage, useGame, type GameClient } from "./net.ts";
-import { Avatar, Celebrate, Loader, nameOf, names, playerOf, points, Progress, Ranking } from "./ui.tsx";
+import { Avatar, Celebrate, Img, Loader, nameOf, names, playerOf, points, Progress, Ranking } from "./ui.tsx";
 
 export function Phone() {
   const game = useGame(false);
   const { view, online, error } = game;
   return (
-    <div className="phone">
+    <div className={`phone ${view?.meId && view.phase === "judging" ? "in-gallery" : ""}`}>
       {!view ? <Loader>Verbinden…</Loader> : view.meId ? <Playing game={game} view={view} /> : <main><Entrance game={game} view={view} /></main>}
       {view?.meId && view.votes.skip && <SkipVote game={game} view={view} />}
       {view && !online && <div className="toast">Verbinding kwijt. We proberen het opnieuw…</div>}
@@ -198,10 +198,18 @@ function PhotoPicker({ game }: { game: GameClient }) {
 }
 
 function Prompting({ game, view }: { game: GameClient; view: View }) {
-  const [text, setText] = useState(view.mine?.prompt ?? "");
+  // Phones may reload a page that was in the background.
+  const key = `draft-${view.gameId}-${view.turn}`;
+  const [text, setText] = useState(() => {
+    try { return sessionStorage.getItem(key) ?? view.mine?.prompt ?? ""; } catch { return view.mine?.prompt ?? ""; }
+  });
+  const write = (value: string) => {
+    setText(value);
+    try { sessionStorage.setItem(key, value); } catch {}
+  };
   const { mine } = view;
   const joining = view.progress.some((p) => p.playerId === view.meId);
-  const photo = <img className="photo" src={view.photo!} alt="De foto van de jury" />;
+  const photo = <Img className="photo" src={view.photo!} alt="De foto van de jury" />;
 
   if (view.judgeId === view.meId)
     return <div className="stack">{photo}<Progress view={view} /></div>;
@@ -211,7 +219,7 @@ function Prompting({ game, view }: { game: GameClient; view: View }) {
   if (mine?.status === "done")
     return (
       <div className="stack">
-        <img className="photo" src={mine.url!} alt={mine.prompt} />
+        <Img className="photo" src={mine.url!} alt={mine.prompt} />
         <p className="quote">“{mine.prompt}”</p>
         <p className="hint">Nog even wachten op {names(view.waitingFor.map((id) => nameOf(view, id)))}…</p>
       </div>
@@ -222,7 +230,7 @@ function Prompting({ game, view }: { game: GameClient; view: View }) {
       {mine?.error && <p className="problem">{mine.error}</p>}
       <label className="field">
         Wat wil je veranderen?
-        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Zet iedereen op een kameel" />
+        <textarea rows={3} value={text} onChange={(e) => write(e.target.value)} placeholder="Zet iedereen op een kameel" />
       </label>
       <button className="button primary" disabled={!text.trim()}>Klaar!</button>
     </form>
@@ -244,9 +252,9 @@ function Gallery({ entries, view, onSlide, footer }: { entries: EntryView[]; vie
   return (
     <div className="gallery">
       <div className="track" ref={track} onScroll={onScroll}>
-        {entries.map((e) => <div className="slide" key={e.id}><img src={e.url} alt={e.prompt} /></div>)}
+        {entries.map((e) => <div className="slide" key={e.id}><Img src={e.url} alt={e.prompt} /></div>)}
       </div>
-      {original && <img className="original" src={view.photo!} alt="De originele foto" />}
+      {original && <Img className="original" src={view.photo!} alt="De originele foto" />}
       <button className="button small compare" onClick={() => setOriginal(!original)}>{original ? "Terug" : "Origineel"}</button>
       <div className="caption">
         <div className="dots">
@@ -292,7 +300,7 @@ function Result({ game, view }: { game: GameClient; view: View }) {
     <div className="stack">
       {won && <Celebrate />}
       <h2>{won ? "Jij wint! 🏆" : `${nameOf(view, winner.playerId)} wint! 🏆`}</h2>
-      <img className="photo" src={winner.url} alt={winner.prompt} />
+      <Img className="photo" src={winner.url} alt={winner.prompt} />
       <p className="quote">“{winner.prompt}”</p>
       <Continue game={game} view={view} />
     </div>
@@ -331,10 +339,11 @@ function Standings({ game, view }: { game: GameClient; view: View }) {
 function Final({ view }: { view: View }) {
   const list = ranking(view.players);
   const mine = list.find((r) => r.player.id === view.meId);
+  const scored = !!list[0]?.player.score;
   return (
     <div className="stack">
-      {mine?.rank === 1 && mine.player.score > 0 && <Celebrate />}
-      <h2>{mine?.rank === 1 && mine.player.score > 0 ? "Jij hebt gewonnen!" : `Je bent ${mine?.rank}e geworden`}</h2>
+      {scored && mine?.rank === 1 && <Celebrate />}
+      <h2>{!scored ? "Niemand heeft punten" : mine?.rank === 1 ? "Jij hebt gewonnen!" : `Je bent ${mine?.rank}e geworden`}</h2>
       <Ranking view={view} />
       {view.favourites.length > 0 && <h3>❤️ Publieksprijs</h3>}
       {view.favourites.map((h) => (
