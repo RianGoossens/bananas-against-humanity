@@ -213,3 +213,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .prize figcaption span:not(.avatar) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prize em { font-style: normal; font-weight: 800; white-space: nowrap; }
 .prize-again { position: absolute; left: 1.5em; top: 1.2em; }
+
+.skip { position: sticky; bottom: 0; padding: .6rem 1.2rem calc(.8rem + env(safe-area-inset-bottom)); background: var(--pine-deep); z-index: 11; }
+.skip .button { width: 100%; }
+.phone:has(.gallery) .skip { position: fixed; inset: env(safe-area-inset-top) 0 auto 0; background: none; padding: .8rem 8rem .8rem .8rem; }

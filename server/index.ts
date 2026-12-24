@@ -6,6 +6,7 @@ import type { ClientMessage, ServerMessage } from "../shared/types.ts";
 import page from "../client/index.html";
 import { accounts, avatarPath, remember } from "./accounts.ts";
 import * as G from "./game.ts";
+import { Flow } from "./flow.ts";
 import { editImage, MOCK, toWebJpeg } from "./images.ts";
 import { loadLatest, DATA, logEvent, newGameId, pathOf, saveFile, saveGame } from "./store.ts";
 import { ensureName, hasPhrases, nameClip, phraseFile, VOICE } from "./voice.ts";
@@ -23,6 +24,7 @@ type Socket = ServerWebSocket<SocketData>;
 
 const sockets = new Set<Socket>();
 const connected = new Set<string>();
+const flow = new Flow(connected);
 let warning: string | null = null;
 
 const restored = process.env.NEW_GAME === "1" ? null : loadLatest();
@@ -45,7 +47,7 @@ const send = (ws: Socket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
 function broadcast() {
   const ctx = {
-    connected, warning, joinUrls: joinUrls(),
+    connected, warning, present: flow.present(game), joinUrls: joinUrls(),
     // The version makes the browser fetch a new clip after a rename.
     voice: (p: G.Player) => (nameClip(p.name) ? `/voice/name/${p.id}?v=${encodeURIComponent(p.name)}` : null),
     accounts: accounts
@@ -54,7 +56,15 @@ function broadcast() {
       .map((a) => ({ id: a.id, name: a.name, avatar: a.avatar ? `/img/avatar/${a.id}?v=${a.avatar}` : null })),
   };
   for (const ws of sockets)
-    if (ws.data.ready) send(ws, { t: "state", view: G.viewFor(game, ws.data, { ...ctx, knownId: ws.data.knownId }) });
+    if (ws.data.ready) send(ws, { t: "state", view: G.viewFor(game, ws.data, {
+      ...ctx,
+      knownId: ws.data.knownId,
+      votes: {
+        ready: flow.view(game, "ready", ws.data.playerId),
+        skip: flow.view(game, "skip", ws.data.playerId),
+        stop: flow.view(game, "stop", ws.data.playerId),
+      },
+    }) });
 }
 
 function changed(event: string, data: Record<string, unknown> = {}) {
@@ -66,6 +76,7 @@ function changed(event: string, data: Record<string, unknown> = {}) {
 function updateConnected() {
   connected.clear();
   for (const ws of sockets) if (ws.data.playerId) connected.add(ws.data.playerId);
+  flow.connectionsChanged(game);
 }
 
 /** Makes the announcer clip for a new name; the game never waits for it. */
@@ -122,9 +133,26 @@ async function generate(entry: G.Entry) {
   if (g === game) broadcast();
 }
 
+// ---------- moving on by itself ----------
+
+function advance() {
+  const event = flow.step(game);
+  if (event) changed(event);
+  return !!event;
+}
+
+let lastFlow = "";
+setInterval(() => {
+  if (advance()) return;
+  // Tell the clients when someone drops out or a vote opens.
+  const now = JSON.stringify([[...flow.present(game)], flow.view(game, "skip", null)]);
+  if (now !== lastFlow) broadcast();
+  lastFlow = now;
+}, 500);
+
 // ---------- actions in ----------
 
-const HOST_ACTIONS = new Set(["start", "skip", "force", "stop", "remove", "newGame"]);
+const HOST_ACTIONS = new Set(["next", "start", "skip", "force", "stop", "remove", "newGame"]);
 
 function handle(ws: Socket, m: ClientMessage) {
   const me = ws.data.playerId;
@@ -179,15 +207,20 @@ function handle(ws: Socket, m: ClientMessage) {
     case "like":
       if (me && G.like(game, me, m.id, m.on === true)) changed("like", { playerId: me, entryId: m.id, on: m.on === true });
       return;
+    case "vote":
+      if (!me || !["ready", "skip", "stop"].includes(m.kind)) return;
+      flow.vote(game, m.kind, me);
+      logEvent(game, "vote", { playerId: me, kind: m.kind });
+      if (!advance()) broadcast();
+      return;
     case "next":
-      if (!host && me !== G.currentTurn(game)?.judgeId) return;
-      G.next(game, connected);
+      G.next(game, flow.present(game));
       return changed("next");
     case "start":
-      G.start(game, m.rounds, connected);
+      G.start(game, m.rounds, flow.present(game));
       return changed("start", { rounds: m.rounds });
     case "skip":
-      G.skip(game, connected);
+      G.skip(game, flow.present(game));
       return changed("skip");
     case "force":
       G.force(game);
@@ -196,7 +229,7 @@ function handle(ws: Socket, m: ClientMessage) {
       G.stop(game);
       return changed("stop");
     case "remove":
-      G.remove(game, m.id, connected);
+      G.remove(game, m.id, flow.present(game));
       for (const s of sockets) if (s.data.playerId === m.id) s.data.playerId = null;
       updateConnected();
       return changed("remove", { playerId: m.id });

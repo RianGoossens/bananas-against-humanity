@@ -10,7 +10,7 @@ function setup(names = ["An", "Bo", "Cas", "Dirk"], rounds: number | null = 1) {
   G.start(g, rounds, on);
   return { g, ps, on };
 }
-const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], voice: () => null, accounts: [], knownId: null });
+const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], voice: () => null, accounts: [], knownId: null, present: on, votes: { ready: null, skip: null, stop: null } });
 
 function toJudging(g: G.Game) {
   const t = G.currentTurn(g)!;
@@ -144,6 +144,69 @@ test("likes: not your own, not by the judge, once each, secret until the choice"
   const v = G.viewFor(g, { playerId: null, host: true }, ctx(on));
   expect(v.favourites.map((h) => [h.playerId, h.likes])).toEqual([[a, 2]]);
   expect(v.players.find((p) => p.id === a)!.score).toBe(0);
+});
+
+test("an absent judge is passed over and can still have a turn later in the round", () => {
+  const { g, ps, on } = setup();
+  const first = G.currentTurn(g)!.judgeId;
+  expect(G.settle(g, on)).toBe(false);
+  on.delete(first);
+  expect(G.settle(g, on)).toBe(true);
+  expect(g.phase).toBe("photo");
+  expect(G.currentTurn(g)!.judgeId).not.toBe(first);
+  on.add(first);
+  const judges: string[] = [];
+  while (g.phase !== "final") {
+    const t = toJudging(g);
+    judges.push(t.judgeId);
+    G.pick(g, t.judgeId, t.order[0]!);
+    G.next(g, on);
+  }
+  expect(judges.length).toBe(ps.length);
+  expect(new Set(judges).size).toBe(ps.length);
+});
+
+test("someone who stays away never blocks the end of the game", () => {
+  const { g, ps, on } = setup();
+  on.delete(ps[2]!.id);
+  let turns = 0;
+  while (g.phase !== "final" && turns++ < 10) {
+    const t = G.currentTurn(g)!;
+    G.setPhoto(g, t.judgeId, "p.jpg");
+    for (const id of t.participants.filter((id) => on.has(id))) G.finishEntry(g, G.submitPrompt(g, id, "x")!.id, 1, { file: "x" });
+    expect(g.phase).toBe("prompting");
+    G.settle(g, on);
+    G.pick(g, t.judgeId, t.order[0]!);
+    G.next(g, on);
+  }
+  expect(turns).toBe(3);
+});
+
+test("the likes decide when the judge leaves", () => {
+  const { g, on } = setup();
+  const t = toJudging(g);
+  const [a, b, c] = t.participants as [string, string, string];
+  const of = (id: string) => t.entries.find((e) => e.playerId === id)!.id;
+  G.like(g, a, of(c), true);
+  G.like(g, b, of(c), true);
+  on.delete(t.judgeId);
+  expect(G.settle(g, on)).toBe(true);
+  expect(g.phase).toBe("result");
+  expect(t.winner).toBe(of(c));
+});
+
+test("an image that is still being made is waited for, even if its player left", () => {
+  const { g, on } = setup(["An", "Bo", "Cas"]);
+  const t = G.currentTurn(g)!;
+  G.setPhoto(g, t.judgeId, "p.jpg");
+  const [a, b] = t.participants as [string, string];
+  G.finishEntry(g, G.submitPrompt(g, a, "x")!.id, 1, { file: "x" });
+  const e = G.submitPrompt(g, b, "y")!;
+  on.delete(b);
+  expect(G.settle(g, on)).toBe(false);
+  G.finishEntry(g, e.id, 1, { file: "y" });
+  expect(g.phase).toBe("judging");
+  expect(t.order.length).toBe(2);
 });
 
 test("ties share a rank", () => {

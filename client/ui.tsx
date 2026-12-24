@@ -22,9 +22,6 @@ export function names(list: string[]) {
   return list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} en ${list.at(-1)}`;
 }
 
-/** Who the prompting phase is waiting for. */
-export const waitingFor = (v: View) => v.progress.filter((p) => p.status !== "done").map((p) => nameOf(v, p.playerId));
-
 export function Loader({ children }: { children?: React.ReactNode }) {
   return (
     <div className="loader">

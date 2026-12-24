@@ -27,6 +27,14 @@ export interface EntryView {
   likes?: number;
 }
 
+/** ready: go to the next turn. skip: stop waiting for someone. stop: end an infinite game. */
+export type VoteKind = "ready" | "skip" | "stop";
+export interface VoteView {
+  count: number;
+  needed: number;
+  mine: boolean;
+}
+
 export interface Highlight {
   photo: string;
   url: string;
@@ -56,6 +64,10 @@ export interface View {
   highlights: Highlight[];
   /** Most liked of the whole game, several when tied. Only at the end. */
   favourites: Highlight[];
+  /** Open votes. For a phone: only those it may take part in. */
+  votes: Record<VoteKind, VoteView | null>;
+  /** Who the game is waiting for. */
+  waitingFor: string[];
   warning: string | null;
   joinUrls: string[];
   /** For phones that have not joined: people who played before. */
@@ -72,6 +84,7 @@ export type ClientMessage =
   | { t: "view"; id: string | null }
   | { t: "pick"; id: string }
   | { t: "like"; id: string; on: boolean }
+  | { t: "vote"; kind: VoteKind; turn: number }
   | { t: "next"; turn: number }
   | { t: "start"; rounds: number | null }
   | { t: "skip"; turn: number }

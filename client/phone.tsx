@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
 import { toJpeg, uploadImage, useGame, type GameClient } from "./net.ts";
-import { Avatar, Confetti, Loader, nameOf, names, playerOf, points, Progress, waitingFor } from "./ui.tsx";
+import { Avatar, Confetti, Loader, nameOf, names, playerOf, points, Progress } from "./ui.tsx";
 
 export function Phone() {
   const game = useGame(false);
@@ -9,6 +9,7 @@ export function Phone() {
   return (
     <div className="phone">
       {!view ? <Loader>Verbinden…</Loader> : view.meId ? <Playing game={game} view={view} /> : <main><Entrance game={game} view={view} /></main>}
+      {view && view.votes.skip && <SkipVote game={game} view={view} />}
       {view && !online && <div className="toast">Verbinding kwijt. We proberen het opnieuw…</div>}
       {error && <div className="toast" role="alert">{error}</div>}
     </div>
@@ -35,6 +36,19 @@ function Playing({ game, view }: { game: GameClient; view: View }) {
         {view.phase === "final" && <Final view={view} />}
       </main>
     </>
+  );
+}
+
+/** After a while the others can decide to go on without the slow ones. */
+function SkipVote({ game, view }: { game: GameClient; view: View }) {
+  const vote = view.votes.skip!;
+  const who = names(view.waitingFor.map((id) => nameOf(view, id)));
+  return (
+    <div className="skip">
+      <button className="button small" disabled={vote.mine} onClick={() => game.send({ t: "vote", kind: "skip", turn: view.turn })}>
+        ⏭️ Niet wachten op {who} {vote.count}/{vote.needed}
+      </button>
+    </div>
   );
 }
 
@@ -194,7 +208,7 @@ function Prompting({ game, view }: { game: GameClient; view: View }) {
       <div className="stack">
         <img className="photo" src={mine.url!} alt={mine.prompt} />
         <p className="quote">“{mine.prompt}”</p>
-        <p className="hint">Nog even wachten op {names(waitingFor(view))}…</p>
+        <p className="hint">Nog even wachten op {names(view.waitingFor.map((id) => nameOf(view, id)))}…</p>
       </div>
     );
   return (
@@ -275,9 +289,16 @@ function Result({ game, view }: { game: GameClient; view: View }) {
       <h2>{won ? "Jij wint! 🏆" : `${nameOf(view, winner.playerId)} wint! 🏆`}</h2>
       <img className="photo" src={winner.url} alt={winner.prompt} />
       <p className="quote">“{winner.prompt}”</p>
-      {view.judgeId === view.meId
-        ? <button className="button primary" onClick={() => game.send({ t: "next", turn: view.turn })}>Verder</button>
-        : null}
+      {view.votes.ready && (
+        <button className="button primary" disabled={view.votes.ready.mine} onClick={() => game.send({ t: "vote", kind: "ready", turn: view.turn })}>
+          {view.votes.ready.mine ? "Wachten op de rest" : "Verder"} {view.votes.ready.count}/{view.votes.ready.needed} 👍
+        </button>
+      )}
+      {view.votes.stop && (
+        <button className="button small quiet" disabled={view.votes.stop.mine} onClick={() => game.send({ t: "vote", kind: "stop", turn: view.turn })}>
+          🏁 Stoppen {view.votes.stop.count}/{view.votes.stop.needed}
+        </button>
+      )}
     </div>
   );
 }
