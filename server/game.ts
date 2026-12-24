@@ -108,6 +108,9 @@ export function start(g: Game, rounds: number | null, connected: Set<string>) {
   beginTurn(g, connected);
 }
 
+/** How often someone was called as judge this round. */
+const called = (g: Game, id: string) => g.turns.filter((t) => t.round === g.round && t.judgeId === id).length;
+
 /** `present` holds everyone who is connected or only just gone. */
 function beginTurn(g: Game, present: Set<string>) {
   const players = active(g);
@@ -120,7 +123,8 @@ function beginTurn(g: Game, present: Set<string>) {
     // The round is over: the scores first, then next() starts a new round.
     return void (g.phase = g.rounds !== null && g.round >= g.rounds ? "final" : "standings");
   }
-  const judge = waiting[0]!;
+  // Someone who was skipped gets a second chance after everyone else.
+  const judge = waiting.find((p) => !called(g, p.id)) ?? waiting[0]!;
   g.judged.push(judge.id);
   g.turns.push({
     n: g.turns.length + 1, round: g.round, judgeId: judge.id, photoId: uid(), photo: null,
@@ -220,9 +224,8 @@ export function stopWaiting(g: Game, present: Set<string>) {
   if (g.phase === "photo") {
     const others = new Set([...present].filter((id) => id !== turn.judgeId));
     beginTurn(g, others);
-    // Later in the round they can still have their turn, unless only people who are away remain:
-    // those would be called in turns forever.
-    if (others.has(g.turns.at(-1)!.judgeId)) g.judged = g.judged.filter((id) => id !== turn.judgeId);
+    // They get one more chance later in the round, unless only people who are away remain.
+    if (called(g, turn.judgeId) < 2 && others.has(g.turns.at(-1)!.judgeId)) g.judged = g.judged.filter((id) => id !== turn.judgeId);
   } else if (g.phase === "prompting") {
     if (hasResult(g)) beginJudging(g, turn);
     else beginTurn(g, present);
@@ -304,6 +307,7 @@ export function remove(g: Game, playerId: string, connected: Set<string>) {
   if (!player) return;
   player.removed = true;
   if (currentTurn(g)?.judgeId === playerId && ["photo", "prompting", "judging"].includes(g.phase)) return beginTurn(g, connected);
+  if (g.phase === "prompting" && active(g).length < 2 && !hasResult(g)) return beginTurn(g, connected);
   checkAllDone(g);
 }
 
