@@ -1,0 +1,111 @@
+import { expect, test } from "bun:test";
+import { ranking } from "../shared/types.ts";
+import * as G from "./game.ts";
+
+function setup(names = ["An", "Bo", "Cas", "Dirk"], rounds: number | null = 1) {
+  const g = G.newGame("t");
+  const on = new Set<string>();
+  const ps = names.map((n) => G.join(g, n, null, on));
+  ps.forEach((p) => on.add(p.id));
+  G.start(g, rounds, on);
+  return { g, ps, on };
+}
+const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [] });
+
+function toJudging(g: G.Game) {
+  const t = G.currentTurn(g)!;
+  G.setPhoto(g, t.judgeId, "p.jpg");
+  for (const id of t.participants) {
+    const e = G.submitPrompt(g, id, "doe iets")!;
+    G.finishEntry(g, e.id, 1, { file: "x.jpg" });
+  }
+  return t;
+}
+
+test("every player is the judge once per round, then the game ends", () => {
+  const { g, ps, on } = setup(undefined, 2);
+  const judges: string[] = [];
+  while (g.phase !== "final") {
+    const t = toJudging(g);
+    judges.push(t.judgeId);
+    expect(g.phase).toBe("judging");
+    G.pick(g, t.judgeId, t.order[0]!);
+    G.next(g, on);
+  }
+  expect(judges.length).toBe(8);
+  expect(new Set(judges.slice(0, 4)).size).toBe(4);
+  expect(ps.reduce((n, p) => n + p.score, 0)).toBe(8);
+});
+
+test("infinite mode goes on until stopped", () => {
+  const { g, on } = setup(undefined, null);
+  for (let i = 0; i < 20; i++) {
+    const t = toJudging(g);
+    G.pick(g, t.judgeId, t.order[0]!);
+    G.next(g, on);
+  }
+  expect(g.round).toBe(6);
+  G.stop(g);
+  expect(g.phase).toBe("final");
+});
+
+test("makers stay secret until the judge has chosen", () => {
+  const { g, ps, on } = setup();
+  const t = toJudging(g);
+  for (const p of ps) {
+    const v = G.viewFor(g, { playerId: p.id, host: false }, ctx(on));
+    expect(v.entries.length).toBe(3);
+    expect(v.entries.some((e) => "playerId" in e)).toBe(false);
+    expect(JSON.stringify(v)).not.toContain(p.token);
+  }
+  G.pick(g, t.judgeId, t.order[1]!);
+  const v = G.viewFor(g, { playerId: ps[1]!.id, host: false }, ctx(on));
+  expect(v.entries.every((e) => e.playerId)).toBe(true);
+});
+
+test("a second submit is ignored, but a failure allows a retry", () => {
+  const { g } = setup();
+  const t = G.currentTurn(g)!;
+  G.setPhoto(g, t.judgeId, "p.jpg");
+  const id = t.participants[0]!;
+  const e = G.submitPrompt(g, id, "a")!;
+  expect(G.submitPrompt(g, id, "b")).toBeNull();
+  G.finishEntry(g, e.id, 1, { error: "nee" });
+  expect(G.submitPrompt(g, id, "c")!.attempt).toBe(2);
+  G.finishEntry(g, e.id, 1, { file: "stale.jpg" });
+  expect(e.status).toBe("making");
+});
+
+test("only the judge may choose, once", () => {
+  const { g, ps } = setup();
+  const t = toJudging(g);
+  const other = ps.find((p) => p.id !== t.judgeId)!;
+  expect(() => G.pick(g, other.id, t.order[0]!)).toThrow();
+  G.pick(g, t.judgeId, t.order[0]!);
+  expect(() => G.pick(g, t.judgeId, t.order[0]!)).toThrow();
+});
+
+test("removing players never blocks the game", () => {
+  const { g, on } = setup();
+  const t = G.currentTurn(g)!;
+  G.remove(g, t.judgeId, on);
+  const t2 = G.currentTurn(g)!;
+  expect(t2.n).toBe(2);
+  G.setPhoto(g, t2.judgeId, "p.jpg");
+  const [a, b] = t2.participants as [string, string];
+  G.finishEntry(g, G.submitPrompt(g, a, "x")!.id, 1, { file: "x.jpg" });
+  G.remove(g, b, on);
+  expect(g.phase).toBe("judging");
+});
+
+test("names: duplicates refused, a lost seat can be reclaimed during the game", () => {
+  const { g, ps, on } = setup();
+  expect(() => G.join(g, "an", null, on)).toThrow();
+  on.delete(ps[0]!.id);
+  expect(G.join(g, "an", null, on)).toBe(ps[0]!);
+});
+
+test("ties share a rank", () => {
+  const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, connected: true });
+  expect(ranking([p("a", 1), p("b", 3), p("c", 3), p("d", 0)]).map((r) => r.rank)).toEqual([1, 1, 3, 4]);
+});

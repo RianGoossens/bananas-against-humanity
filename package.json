@@ -1,0 +1,27 @@
+{
+  "name": "bananas-against-humanity",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun server/index.ts",
+    "dev": "DEV=1 bun --watch server/index.ts",
+    "mock": "MOCK_IMAGES=1 bun server/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/titan-one": "^5.3.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,288 @@
+import { existsSync, readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import type { Server, ServerWebSocket } from "bun";
+import type { ClientMessage, ServerMessage } from "../shared/types.ts";
+import page from "../client/index.html";
+import * as G from "./game.ts";
+import { editImage, MOCK, toWebJpeg } from "./images.ts";
+import { loadLatest, logEvent, newGameId, pathOf, saveFile, saveGame } from "./store.ts";
+
+const PORT = Number(process.env.PORT || 3000);
+const MAX_UPLOAD = 256 * 1024 * 1024; // originals from modern phones can be large
+
+if (!MOCK && !process.env.OPENROUTER_API_KEY) {
+  console.error("\nOPENROUTER_API_KEY is missing. Copy .env.example to .env and fill it in,\nor run `bun run mock` to try the game without real images.\n");
+  process.exit(1);
+}
+
+interface SocketData { playerId: string | null; host: boolean; mayHost: boolean; ready: boolean }
+type Socket = ServerWebSocket<SocketData>;
+
+const sockets = new Set<Socket>();
+const connected = new Set<string>();
+let warning: string | null = null;
+
+const restored = process.env.NEW_GAME === "1" ? null : loadLatest();
+let game = restored ?? G.newGame(newGameId());
+
+// ---------- state out ----------
+
+function joinUrls() {
+  const lan = Object.entries(networkInterfaces())
+    .filter(([name]) => !/^(docker|br-|veth|vmnet|vboxnet|utun|tun|tap)/i.test(name))
+    .flatMap(([, addrs]) => addrs ?? [])
+    .filter((a) => a.family === "IPv4" && !a.internal && !a.address.startsWith("169.254."))
+    .map((a) => a.address)
+    .sort((a, b) => Number(b.startsWith("192.168.")) - Number(a.startsWith("192.168.")))
+    .map((ip) => `http://${ip}:${server.port}`);
+  return [...(process.env.PUBLIC_URL ? [process.env.PUBLIC_URL.replace(/\/$/, "")] : []), ...lan];
+}
+
+const send = (ws: Socket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
+
+function broadcast() {
+  const ctx = { connected, warning, joinUrls: joinUrls() };
+  for (const ws of sockets) if (ws.data.ready) send(ws, { t: "state", view: G.viewFor(game, ws.data, ctx) });
+}
+
+function changed(event: string, data: Record<string, unknown> = {}) {
+  logEvent(game, event, data);
+  saveGame(game);
+  broadcast();
+}
+
+function updateConnected() {
+  connected.clear();
+  for (const ws of sockets) if (ws.data.playerId) connected.add(ws.data.playerId);
+}
+
+// ---------- image generation ----------
+
+async function generate(entry: G.Entry) {
+  const g = game;
+  const turn = G.currentTurn(g)!;
+  const { attempt, prompt, playerId } = entry;
+  const base = `turns/${String(turn.n).padStart(3, "0")}/${playerId}-${attempt}`;
+  const about = { playerId, entryId: entry.id, attempt };
+  logEvent(g, "generation_start", { ...about, prompt });
+  let outcome: { file: string } | { error: string };
+  try {
+    const photo = new Uint8Array(await Bun.file(pathOf(g.id, turn.photo!)).arrayBuffer());
+    const { image, ...meta } = await editImage(photo, prompt);
+    saveFile(g.id, `${base}.json`, JSON.stringify({ ...about, prompt, ok: !!image, ...meta }, null, 1));
+    if (image) {
+      saveFile(g.id, `${base}.${image.ext}`, image.bytes);
+      saveFile(g.id, `${base}-web.jpg`, await toWebJpeg(image.bytes));
+      outcome = { file: `${base}-web.jpg` };
+      warning = null;
+    } else {
+      outcome = { error: "Dat lukte niet. Probeer een andere opdracht." };
+      if (meta.fatal) warning = "OpenRouter weigert de sleutel of het tegoed is op. Kijk op openrouter.ai.";
+    }
+    logEvent(g, image ? "generation_done" : "generation_failed", { ...about, cost: meta.cost, tries: meta.tries });
+  } catch (e) {
+    console.error("Generation crashed", e);
+    logEvent(g, "generation_failed", { ...about, error: String(e) });
+    outcome = { error: "Er ging iets mis. Probeer het nog eens." };
+  }
+  G.finishEntry(g, entry.id, attempt, outcome);
+  saveGame(g);
+  if (g === game) broadcast();
+}
+
+// ---------- actions in ----------
+
+const HOST_ACTIONS = new Set(["start", "skip", "force", "stop", "remove", "newGame"]);
+
+function handle(ws: Socket, m: ClientMessage) {
+  const me = ws.data.playerId;
+  const host = ws.data.host;
+  if (HOST_ACTIONS.has(m.t) && !host) throw new G.GameError("Dat kan alleen op het grote scherm.");
+  if ("turn" in m && m.turn !== game.turns.length) return; // late or double click
+
+  switch (m.t) {
+    case "ping":
+      return send(ws, { t: "pong" });
+    case "hello": {
+      ws.data.host = m.host === true && ws.data.mayHost;
+      ws.data.playerId = ws.data.host ? null : (G.byToken(game, m.token)?.id ?? null);
+      ws.data.ready = true;
+      updateConnected();
+      if (ws.data.playerId) logEvent(game, "connect", { playerId: ws.data.playerId });
+      return broadcast();
+    }
+    case "join": {
+      if (host) return;
+      const player = G.join(game, m.name, m.token, connected);
+      ws.data.playerId = player.id;
+      updateConnected();
+      send(ws, { t: "welcome", token: player.token });
+      return changed("join", { playerId: player.id, name: player.name });
+    }
+    case "prompt": {
+      if (!me) return;
+      const entry = G.submitPrompt(game, me, m.text);
+      if (!entry) return;
+      changed("prompt", { playerId: me, prompt: entry.prompt });
+      return void generate(entry);
+    }
+    case "view":
+      if (!host && me !== G.currentTurn(game)?.judgeId) return;
+      G.setViewing(game, m.id);
+      return broadcast();
+    case "pick":
+      if (!me) return;
+      G.pick(game, me, m.id);
+      return changed("pick", { playerId: me, entryId: m.id });
+    case "next":
+      if (!host && me !== G.currentTurn(game)?.judgeId) return;
+      G.next(game, connected);
+      return changed("next");
+    case "start":
+      G.start(game, m.rounds, connected);
+      return changed("start", { rounds: m.rounds });
+    case "skip":
+      G.skip(game, connected);
+      return changed("skip");
+    case "force":
+      G.force(game);
+      return changed("force");
+    case "stop":
+      G.stop(game);
+      return changed("stop");
+    case "remove":
+      G.remove(game, m.id, connected);
+      for (const s of sockets) if (s.data.playerId === m.id) s.data.playerId = null;
+      updateConnected();
+      return changed("remove", { playerId: m.id });
+    case "newGame": {
+      const old = game;
+      const fresh = G.newGame(newGameId(), old);
+      for (const p of fresh.players) {
+        const file = `avatars/${p.id}-${p.avatar}.jpg`;
+        if (p.avatar && existsSync(pathOf(old.id, file))) saveFile(fresh.id, file, readFileSync(pathOf(old.id, file)));
+      }
+      game = fresh;
+      return changed("new_game", { previous: old.id });
+    }
+  }
+}
+
+// ---------- http ----------
+
+const fail = (status: number, error: string) => Response.json({ error }, { status });
+
+async function upload(req: Request, save: (player: G.Player, bytes: Uint8Array) => string) {
+  const player = G.byToken(game, req.headers.get("x-token"));
+  if (!player) return fail(401, "Je bent niet meer verbonden met het spel. Ververs de pagina.");
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(400, "Deze foto werkt niet. Kies een andere.");
+  try {
+    return Response.json({ original: save(player, bytes) });
+  } catch (e) {
+    if (e instanceof G.GameError) return fail(409, e.message);
+    throw e;
+  }
+}
+
+/** Only a browser on the laptop itself, via localhost, can control the game. */
+function isLaptop(req: Request, srv: Server<SocketData>) {
+  const ip = srv.requestIP(req)?.address ?? "";
+  const hostname = (req.headers.get("host") ?? "").replace(/:\d+$/, "");
+  return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip) && ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+}
+
+const server = Bun.serve<SocketData>({
+  port: PORT,
+  hostname: "0.0.0.0",
+  maxRequestBodySize: MAX_UPLOAD,
+  development: process.env.DEV === "1",
+  routes: {
+    "/": page,
+    "/speel": page,
+    "/ws": (req: Request, srv: Server<SocketData>) => {
+      const origin = req.headers.get("origin");
+      if (origin && new URL(origin).host !== req.headers.get("host")) return fail(403, "Verkeerde herkomst.");
+      const data: SocketData = { playerId: null, host: false, ready: false, mayHost: isLaptop(req, srv) };
+      return srv.upgrade(req, { data }) ? undefined : fail(400, "WebSocket verwacht.");
+    },
+    "/api/avatar": {
+      POST: (req: Request) => upload(req, (player, bytes) => {
+        player.avatar++;
+        saveFile(game.id, `avatars/${player.id}-${player.avatar}.jpg`, bytes);
+        changed("avatar", { playerId: player.id });
+        return `/api/original?for=avatar&n=${player.avatar}`;
+      }),
+    },
+    "/api/photo": {
+      POST: (req: Request) => upload(req, (player, bytes) => {
+        const turn = G.assertMayUpload(game, player.id);
+        const file = `turns/${String(turn.n).padStart(3, "0")}/photo.jpg`;
+        saveFile(game.id, file, bytes);
+        G.setPhoto(game, player.id, file);
+        changed("photo", { playerId: player.id, bytes: bytes.length });
+        return `/api/original?for=photo&n=${turn.n}`;
+      }),
+    },
+    "/api/original": {
+      POST: async (req: Request) => {
+        const g = game;
+        const player = G.byToken(g, req.headers.get("x-token"));
+        const query = new URL(req.url).searchParams;
+        const n = Number(query.get("n"));
+        const ext = (query.get("ext") ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "bin";
+        const forPhoto = query.get("for") === "photo";
+        const allowed = player && (forPhoto ? g.turns[n - 1]?.judgeId === player.id : Number.isInteger(n) && n >= 1 && n <= player.avatar);
+        if (!allowed) return fail(403, "Niet toegestaan.");
+        const file = forPhoto ? `turns/${String(n).padStart(3, "0")}/original.${ext}` : `avatars/${player.id}-${n}-original.${ext}`;
+        const bytes = new Uint8Array(await req.arrayBuffer());
+        saveFile(g.id, file, bytes);
+        logEvent(g, "original_saved", { playerId: player.id, file, bytes: bytes.length });
+        return Response.json({ ok: true });
+      },
+    },
+    "/img/:kind/:id": (req: Bun.BunRequest<"/img/:kind/:id">) => {
+      const file = G.imageFile(game, req.params.kind, req.params.id);
+      if (!file) return fail(404, "Niet gevonden.");
+      return new Response(Bun.file(pathOf(game.id, file)), {
+        headers: { "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" },
+      });
+    },
+  },
+  fetch: () => new Response("Niet gevonden", { status: 404 }),
+  websocket: {
+    idleTimeout: 60,
+    open: (ws) => void sockets.add(ws),
+    close(ws) {
+      sockets.delete(ws);
+      const id = ws.data.playerId;
+      updateConnected();
+      if (id && !connected.has(id)) logEvent(game, "disconnect", { playerId: id });
+      broadcast();
+    },
+    message(ws, raw): void {
+      try {
+        handle(ws, JSON.parse(String(raw)));
+      } catch (e) {
+        if (e instanceof G.GameError) return void send(ws, { t: "error", msg: e.message });
+        console.error("Bad message", e);
+        logEvent(game, "server_error", { error: String(e), playerId: ws.data.playerId });
+      }
+    },
+  },
+});
+
+// Pick up images that were being made when the server stopped.
+if (restored && game.phase === "prompting") {
+  for (const e of G.currentTurn(game)!.entries) if (e.status === "making") void generate(e);
+}
+logEvent(game, restored ? "server_restart" : "server_start", { mock: MOCK });
+
+console.log(`
+  Bananas Against Humanity${MOCK ? " (MOCK: no real images)" : ""}
+
+  Big screen (this laptop):  http://localhost:${server.port}
+  Phones (same Wi-Fi):       ${joinUrls().join("\n                             ") || "no network found"}
+
+  ${restored ? `Continuing game ${game.id}. Use NEW_GAME=1 to start clean.` : `Saving to data/games/${game.id}`}
+`);

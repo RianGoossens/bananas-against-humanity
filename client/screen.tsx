@@ -1,0 +1,252 @@
+import QRCode from "qrcode";
+import { useEffect, useState } from "react";
+import { MIN_PLAYERS, ranking, type ClientMessage, type View } from "../shared/types.ts";
+import { useGame } from "./net.ts";
+import { useSounds } from "./sounds.ts";
+import { Avatar, Confetti, Loader, nameOf, playerOf, points, Progress } from "./ui.tsx";
+
+type Send = (m: ClientMessage) => void;
+type Sound = ReturnType<typeof useSounds>;
+
+export function Screen() {
+  const { view, online, error, send } = useGame(true);
+  const [urlIndex, setUrlIndex] = useState(0);
+  const sound = useSounds(view);
+  if (!view) return <div className="screen"><Loader>Verbinden…</Loader></div>;
+  const url = view.joinUrls[urlIndex % Math.max(1, view.joinUrls.length)] ?? "";
+  return (
+    <div className={`screen phase-${view.phase}`}>
+      {view.phase === "lobby"
+        ? <Lobby view={view} send={send} sound={sound} url={url} onOtherUrl={() => setUrlIndex(urlIndex + 1)} />
+        : <Game view={view} send={send} sound={sound} url={url} />}
+      {view.warning && <div className="toast">{view.warning}</div>}
+      {!online && <div className="toast">Verbinding met het spel kwijt. Draait het programma nog?</div>}
+      {error && <div className="toast" role="alert">{error}</div>}
+    </div>
+  );
+}
+
+function Qr({ url }: { url: string }) {
+  const [src, setSrc] = useState("");
+  useEffect(() => {
+    if (url) QRCode.toDataURL(url, { margin: 1, width: 640, color: { dark: "#10241c", light: "#fff6dc" } }).then(setSrc);
+  }, [url]);
+  return src ? <img className="qr" src={src} alt={`QR-code naar ${url}`} /> : null;
+}
+
+const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
+
+function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send; sound: Sound; url: string; onOtherUrl: () => void }) {
+  const [rounds, setRounds] = useState<number | null>(view.rounds);
+  const missing = MIN_PLAYERS - view.players.length;
+  return (
+    <div className="lobby">
+      <section className="invite">
+        <h1 className="logo">Bananas<br />Against<br />Humanity</h1>
+        {url ? (
+          <>
+            <Qr url={url} />
+            <p><span className="scan">Scan mij!</span><br /><b className="url">{shortUrl(url)}</b></p>
+            {view.joinUrls.length > 1 && <button className="link" onClick={onOtherUrl}>Lukt het niet? Ander adres</button>}
+          </>
+        ) : <p>Geen netwerk gevonden. Verbind de laptop met de wifi.</p>}
+      </section>
+      <section className="crowd">
+        <h2>{view.players.length ? `${view.players.length} ${view.players.length === 1 ? "speler doet" : "spelers doen"} mee` : "Wie doet er mee?"}</h2>
+        <ul className="people">
+          {view.players.map((p) => (
+            <li key={p.id}>
+              <Avatar player={p} />
+              {p.name}
+              <button className="remove" aria-label={`${p.name} verwijderen`} onClick={() => send({ t: "remove", id: p.id })}>×</button>
+            </li>
+          ))}
+        </ul>
+        <div className="setup">
+          {!sound.on && <button className="button small" onClick={sound.toggle}>Geluid aanzetten</button>}
+          <div className="rounds">
+            <span>Rondes</span>
+            <button aria-label="Minder" disabled={rounds === null || rounds <= 1} onClick={() => setRounds(rounds! - 1)}>−</button>
+            <b>{rounds ?? "∞"}</b>
+            <button aria-label="Meer" disabled={rounds === null} onClick={() => setRounds(rounds! + 1)}>+</button>
+            <button className={rounds === null ? "on" : ""} aria-pressed={rounds === null} onClick={() => setRounds(rounds === null ? 1 : null)}>Oneindig</button>
+          </div>
+          <button className="button primary" disabled={missing > 0} onClick={() => send({ t: "start", rounds })}>
+            {missing > 0 ? `Nog ${missing} ${missing === 1 ? "speler" : "spelers"} nodig` : "Start!"}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Game({ view, send, sound, url }: { view: View; send: Send; sound: Sound; url: string }) {
+  const judge = nameOf(view, view.judgeId);
+  return (
+    <>
+      {view.phase !== "final" && (
+        <header>
+          <span className="logo">Bananas Against Humanity</span>
+          <span>Ronde {view.round}{view.rounds ? ` van ${view.rounds}` : ""}</span>
+          <span className="grow">Meedoen? <b>{shortUrl(url)}</b></span>
+          <Menu view={view} send={send} sound={sound} />
+        </header>
+      )}
+      {view.phase === "photo" && (
+        <div className="center">
+          <div className="big-avatar"><Avatar player={playerOf(view, view.judgeId)} /></div>
+          <h1>{judge} kiest een foto</h1>
+          <Scores view={view} />
+        </div>
+      )}
+      {view.phase === "prompting" && (
+        <div className="prompting">
+          <img src={view.photo!} alt="De foto van de jury" />
+          <aside>
+            <h1>Verzin iets geks!</h1>
+            <Progress view={view} />
+            {view.progress.some((p) => p.status === "done") && (
+              <button className="button small quiet" onClick={() => send({ t: "force", turn: view.turn })}>Niet meer wachten</button>
+            )}
+          </aside>
+        </div>
+      )}
+      {(view.phase === "judging" || view.phase === "result") && <Wall key={`${view.turn}-${view.phase}`} view={view} send={send} />}
+      {view.phase === "final" && <Final view={view} send={send} />}
+    </>
+  );
+}
+
+function Menu({ view, send, sound }: { view: View; send: Send; sound: Sound }) {
+  const [open, setOpen] = useState(false);
+  const act = (question: string, m: ClientMessage) => {
+    if (confirm(question)) { send(m); setOpen(false); }
+  };
+  return (
+    <div className="menu">
+      <button className="button small quiet" aria-expanded={open} onClick={() => setOpen(!open)}>Menu</button>
+      {open && (
+        <div className="panel">
+          <button onClick={() => { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()); setOpen(false); }}>Volledig scherm</button>
+          <button onClick={sound.toggle}>{sound.on ? "Geluid uitzetten" : "Geluid aanzetten"}</button>
+          <button onClick={() => act("Deze beurt overslaan? Niemand krijgt dan punten.", { t: "skip", turn: view.turn })}>Beurt overslaan</button>
+          <button onClick={() => act("Stoppen en de uitslag tonen?", { t: "stop" })}>Stoppen en uitslag tonen</button>
+          <hr />
+          {view.players.map((p) => (
+            <button key={p.id} onClick={() => act(`${p.name} uit het spel halen?`, { t: "remove", id: p.id })}>{p.name} verwijderen</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Scores({ view }: { view: View }) {
+  return (
+    <ul className="scores">
+      {ranking(view.players).map(({ player }) => (
+        <li key={player.id}><Avatar player={player} /><span>{player.name}</span><b>{player.score}</b></li>
+      ))}
+    </ul>
+  );
+}
+
+/** All results: a grid, or one image fullscreen. Follows the judge while judging. */
+function Wall({ view, send }: { view: View; send: Send }) {
+  const result = view.phase === "result";
+  const [local, setLocal] = useState<string | null>(result ? view.winner : null);
+  const shown = result ? local : view.viewing;
+  const show = (id: string | null) => (result ? setLocal(id) : send({ t: "view", id }));
+  const index = view.entries.findIndex((e) => e.id === shown);
+  const entry = view.entries[index];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const n = view.entries.length;
+      if (e.key === "ArrowRight") show(view.entries[(index + 1) % n]!.id);
+      else if (e.key === "ArrowLeft") show(view.entries[(index - 1 + n) % n]!.id);
+      else if (e.key === "Escape") show(null);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const nextButton = result && <button className="button primary" onClick={() => send({ t: "next", turn: view.turn })}>Verder</button>;
+  if (!entry) {
+    const cols = Math.ceil(Math.sqrt(view.entries.length * 1.2));
+    return (
+      <div className="wall">
+        <div className="wall-head">
+          <h1>{result ? "Alle foto's" : `${nameOf(view, view.judgeId)} kiest de winnaar`}</h1>
+          {nextButton}
+        </div>
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${Math.ceil(view.entries.length / cols)}, 1fr)` }}>
+          {view.entries.map((e, i) => (
+            <button key={e.id} className={e.id === view.winner ? "won" : ""} style={{ animationDelay: `${i * 0.15}s` }} onClick={() => show(e.id)}>
+              <img src={e.url} alt="" />
+              <span>{e.prompt}{result && <b> {nameOf(view, e.playerId)}</b>}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const won = entry.id === view.winner;
+  return (
+    <div className="spotlight">
+      {won && <Confetti />}
+      <div className="stage">
+        <img key={entry.id} src={entry.url} alt={entry.prompt} />
+        <figure className="before"><img src={view.photo!} alt="" /><figcaption>Origineel</figcaption></figure>
+      </div>
+      <footer>
+        {result && <div className="maker"><Avatar player={playerOf(view, entry.playerId)} /><b>{nameOf(view, entry.playerId)}{won ? " wint!" : ""}</b></div>}
+        <p className={`quote ${entry.prompt.length > 140 ? "long" : ""}`}>“{entry.prompt}”</p>
+        <button className="button small quiet" onClick={() => show(null)}>Alle foto's</button>
+        {nextButton}
+      </footer>
+    </div>
+  );
+}
+
+function Final({ view, send }: { view: View; send: Send }) {
+  const list = ranking(view.players);
+  const onPodium = list.filter((r) => r.rank <= 3 && r.player.score > 0);
+  const rest = list.filter((r) => !onPodium.includes(r));
+  return (
+    <div className="final">
+      <Confetti />
+      <h1>{onPodium.length ? "De uitslag" : "Niemand heeft punten"}</h1>
+      <div className="podium">
+        {[2, 1, 3].map((rank) => {
+          const winners = onPodium.filter((r) => r.rank === rank);
+          return winners.length > 0 && (
+            <div key={rank} className={`step step-${rank}`}>
+              <div className={`winners ${winners.length > 2 ? "many" : ""}`}>
+                {winners.map(({ player }) => <div key={player.id}><Avatar player={player} /><b>{player.name}</b></div>)}
+              </div>
+              <div className="block"><strong>{rank}</strong><span>{points(winners[0]!.player.score)}</span></div>
+            </div>
+          );
+        })}
+      </div>
+      {rest.length > 0 && (
+        <ol className="scores rest">
+          {rest.map(({ rank, player }) => (
+            <li key={player.id}><i>{rank}</i><Avatar player={player} /><span>{player.name}</span><b>{player.score}</b></li>
+          ))}
+        </ol>
+      )}
+      {view.highlights.length > 0 && (
+        <div className="reel">
+          {view.highlights.map((h) => (
+            <figure key={h.url}><img src={h.url} alt={h.prompt} /><figcaption>“{h.prompt}” <b>{nameOf(view, h.playerId)}</b></figcaption></figure>
+          ))}
+        </div>
+      )}
+      <button className="button primary" onClick={() => send({ t: "newGame" })}>Nog een keer spelen</button>
+    </div>
+  );
+}
