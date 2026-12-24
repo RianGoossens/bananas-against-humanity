@@ -20,7 +20,7 @@ Start the server with `MOCK_IMAGES=1` and `DATA_DIR` set to a temporary folder. 
 ## Things that go wrong at parties
 
 - A phone reloads or goes offline in every phase, then returns to the right screen with its score.
-- The judge disappears; the host skips them.
+- The judge or a player disappears in each phase; the game goes on without touching the laptop. `FAST=20` makes the waiting times 20 times shorter.
 - A generation fails, and the player can try again.
 - Double taps on submit or choose count once.
 - Someone joins halfway.

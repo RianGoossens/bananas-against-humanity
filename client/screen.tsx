@@ -12,6 +12,7 @@ export function Screen() {
   const { view, online, error, send } = useGame(true);
   const [urlIndex, setUrlIndex] = useState(0);
   const sound = useSounds(view);
+  useStayAwake();
   if (!view) return <div className="screen"><Loader>Verbinden…</Loader></div>;
   const url = view.joinUrls[urlIndex % Math.max(1, view.joinUrls.length)] ?? "";
   return (
@@ -24,6 +25,16 @@ export function Screen() {
       {error && <div className="toast" role="alert">{error}</div>}
     </div>
   );
+}
+
+/** Keeps the laptop screen on while the game is open. */
+function useStayAwake() {
+  useEffect(() => {
+    const ask = () => { if (document.visibilityState === "visible") navigator.wakeLock?.request("screen").catch(() => {}); };
+    ask();
+    document.addEventListener("visibilitychange", ask);
+    return () => document.removeEventListener("visibilitychange", ask);
+  }, []);
 }
 
 function Qr({ url }: { url: string }) {
@@ -70,7 +81,7 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
             <button aria-label="Meer" disabled={rounds === null} onClick={() => setRounds(rounds! + 1)}>+</button>
             <button className={rounds === null ? "on" : ""} aria-pressed={rounds === null} onClick={() => setRounds(rounds === null ? 1 : null)}>Oneindig</button>
           </div>
-          <button className="button primary" disabled={missing > 0} onClick={() => send({ t: "start", rounds })}>
+          <button className="button primary" disabled={missing > 0} onClick={() => { document.documentElement.requestFullscreen?.().catch(() => {}); send({ t: "start", rounds }); }}>
             {missing > 0 ? `Nog ${missing} ${missing === 1 ? "speler" : "spelers"} nodig` : "Start!"}
           </button>
           {!sound.on && <button className="button small quiet" onClick={sound.toggle}>🔊 Geluid aan</button>}
@@ -182,7 +193,14 @@ function Wall({ view, send }: { view: View; send: Send }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const nextButton = result && <button className="button primary" onClick={() => send({ t: "next", turn: view.turn })}>Verder</button>;
+  // After the winner has had its moment, show everything with names and likes.
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setLocal(null), 10_000);
+    return () => clearTimeout(timer);
+  }, [result]);
+
+  const nextButton = result && <button className="button primary" onClick={() => send({ t: "next", turn: view.turn })}>Verder{view.votes.ready && ` ${view.votes.ready.count}/${view.votes.ready.needed} 👍`}</button>;
   if (!entry) {
     const cols = bestColumns(view.entries.length, ratio);
     return (

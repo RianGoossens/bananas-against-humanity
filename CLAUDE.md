@@ -20,7 +20,11 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - One prompt per turn, no rerolls. A failed or refused generation lets the player try again.
 - Results are anonymous and shuffled until the judge has chosen.
 - Ties share a rank.
-- The host can skip a judge or a player who is stuck or gone, so one flat phone battery never blocks the party.
+- After Start nobody needs the laptop (`server/flow.ts`). Its menu is only a backup.
+  - Someone gone for 60 s is left out: another judge is chosen, or the finished images go on. If the judge leaves while choosing, the likes decide. They can come back at any time.
+  - After 60 s in a phase, a majority of the others can vote to stop waiting for someone who is still connected.
+  - The result goes on when everyone taps "Verder", or after 40 s. In an infinite game a majority can vote to stop.
+  - When nobody is connected, the game pauses.
 - Someone who joins mid-game plays from the next turn.
 
 ## Stack

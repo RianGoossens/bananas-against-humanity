@@ -108,18 +108,20 @@ export function start(g: Game, rounds: number | null, connected: Set<string>) {
   beginTurn(g, connected);
 }
 
-function beginTurn(g: Game, connected: Set<string>) {
+/** `present` holds everyone who is connected or only just gone. */
+function beginTurn(g: Game, present: Set<string>) {
   const players = active(g);
   if (players.length < 2) return void (g.phase = "final");
-  let waiting = players.filter((p) => !g.judged.includes(p.id));
+  const here = players.some((p) => present.has(p.id)) ? players.filter((p) => present.has(p.id)) : players;
+  // Players who are away do not hold up the round; they get their turn if they return in time.
+  let waiting = here.filter((p) => !g.judged.includes(p.id));
   if (!waiting.length) {
     if (g.rounds !== null && g.round >= g.rounds) return void (g.phase = "final");
     g.round++;
     g.judged = [];
-    waiting = players;
+    waiting = here;
   }
-  // Players who are away go last, so they get time to come back.
-  const judge = waiting.find((p) => connected.has(p.id)) ?? waiting[0]!;
+  const judge = waiting[0]!;
   g.judged.push(judge.id);
   g.turns.push({
     n: g.turns.length + 1, round: g.round, judgeId: judge.id, photoId: uid(), photo: null,
@@ -168,13 +170,69 @@ export function finishEntry(g: Game, entryId: string, attempt: number, result: {
   checkAllDone(g);
 }
 
-function checkAllDone(g: Game) {
+/** Players the current phase cannot go on without. Images being made count even if their player left. */
+export function waitingFor(g: Game, present: Set<string>): string[] {
   const turn = currentTurn(g);
-  if (!turn || g.phase !== "prompting") return;
+  if (!turn) return [];
+  if (g.phase === "photo" || g.phase === "judging") return [turn.judgeId];
+  if (g.phase !== "prompting") return [];
   const here = new Set(active(g).map((p) => p.id));
-  const waiting = turn.participants.filter((id) => here.has(id));
-  const done = (id: string) => turn.entries.some((e) => e.playerId === id && e.status === "done");
-  if (waiting.every(done) && turn.entries.some((e) => e.status === "done")) beginJudging(g, turn);
+  return turn.participants.filter((id) => {
+    const status = turn.entries.find((e) => e.playerId === id)?.status;
+    return here.has(id) && status !== "done" && (present.has(id) || status === "making");
+  });
+}
+
+export const hasResult = (g: Game) => !!currentTurn(g)?.entries.some((e) => e.status === "done");
+
+function checkAllDone(g: Game, present = new Set(g.players.map((p) => p.id))) {
+  const turn = currentTurn(g);
+  if (!turn || g.phase !== "prompting" || !hasResult(g) || waitingFor(g, present).length) return false;
+  beginJudging(g, turn);
+  return true;
+}
+
+/** Goes on without people who are away. Returns whether anything changed. */
+export function settle(g: Game, present: Set<string>): boolean {
+  const turn = currentTurn(g);
+  if (!turn) return false;
+  if (g.phase === "prompting") {
+    if (checkAllDone(g, present)) return true;
+    // Everyone who could still make something has left: give up on this turn.
+    if (waitingFor(g, present).length || present.size < 2) return false;
+    beginTurn(g, present);
+    return true;
+  }
+  if (["photo", "judging"].includes(g.phase) && !present.has(turn.judgeId) && present.size >= (g.phase === "photo" ? 2 : 1)) {
+    stopWaiting(g, present);
+    return true;
+  }
+  return false;
+}
+
+/** Leaves the slow ones behind: another judge, only the finished images, or the likes decide. */
+export function stopWaiting(g: Game, present: Set<string>) {
+  const turn = currentTurn(g);
+  if (!turn) return;
+  if (g.phase === "photo") {
+    const others = new Set([...present].filter((id) => id !== turn.judgeId));
+    beginTurn(g, others);
+    // Later in the round they can still have their turn.
+    if (g.phase !== "photo" || g.turns.at(-1)!.round === turn.round) g.judged = g.judged.filter((id) => id !== turn.judgeId);
+  } else if (g.phase === "prompting") {
+    if (hasResult(g)) beginJudging(g, turn);
+  } else if (g.phase === "judging") {
+    const results = turn.entries.filter((e) => turn.order.includes(e.id));
+    const most = Math.max(...results.map((e) => e.likes?.length ?? 0));
+    const best = results.filter((e) => (e.likes?.length ?? 0) === most);
+    award(g, turn, best[Math.floor(Math.random() * best.length)]!);
+  }
+}
+
+function award(g: Game, turn: Turn, entry: Entry) {
+  turn.winner = entry.id;
+  g.players.find((p) => p.id === entry.playerId)!.score++;
+  g.phase = "result";
 }
 
 function beginJudging(g: Game, turn: Turn) {
@@ -204,10 +262,7 @@ export function pick(g: Game, playerId: string, entryId: string) {
   const turn = currentTurn(g);
   if (!turn || g.phase !== "judging" || turn.judgeId !== playerId) throw new GameError("Je kunt nu niet kiezen.");
   if (!turn.order.includes(entryId)) throw new GameError("Die foto bestaat niet.");
-  turn.winner = entryId;
-  const entry = turn.entries.find((e) => e.id === entryId)!;
-  g.players.find((p) => p.id === entry.playerId)!.score++;
-  g.phase = "result";
+  award(g, turn, turn.entries.find((e) => e.id === entryId)!);
 }
 
 /** Everyone but the judge may like results while the judge decides, except their own. */
@@ -221,8 +276,8 @@ export function like(g: Game, playerId: string, entryId: string, on: boolean) {
   return true;
 }
 
-export function next(g: Game, connected: Set<string>) {
-  if (g.phase === "result") beginTurn(g, connected);
+export function next(g: Game, present: Set<string>) {
+  if (g.phase === "result") beginTurn(g, present);
 }
 
 /** Host: abandon this turn without points. */
@@ -257,7 +312,7 @@ export function imageFile(g: Game, kind: string, id: string): string | null {
 export function viewFor(
   g: Game,
   who: { playerId: string | null; host: boolean },
-  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null },
+  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null; votes: View["votes"]; present: Set<string> },
 ): View {
   const turn = currentTurn(g);
   const entryUrl = (id: string) => `/img/entry/${id}`;
@@ -310,6 +365,8 @@ export function viewFor(
         })
       : [],
     favourites,
+    votes: ctx.votes,
+    waitingFor: waitingFor(g, ctx.present),
     warning: who.host ? ctx.warning : null,
     joinUrls: who.host ? ctx.joinUrls : [],
     accounts: who.host || who.playerId ? [] : ctx.accounts,
