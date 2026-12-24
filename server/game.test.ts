@@ -235,3 +235,27 @@ test("standings come after every round except the last", () => {
   }
   expect(phases).toEqual(["photo", "standings", "photo", "final"]);
 });
+
+test("a slow judge gets one more chance, after everyone else", () => {
+  const { g, ps, on } = setup();
+  const slow = new Set([ps[0]!.id, ps[1]!.id]);
+  const judges: string[] = [];
+  while (g.phase !== "final" && judges.length < 20) {
+    const t = G.currentTurn(g)!;
+    judges.push(g.players.find((p) => p.id === t.judgeId)!.name);
+    if (slow.has(t.judgeId)) G.stopWaiting(g, on);
+    else {
+      toJudging(g);
+      G.pick(g, t.judgeId, t.order[0]!);
+      G.next(g, on);
+    }
+  }
+  expect(judges).toEqual(["An", "Bo", "Cas", "Dirk", "An", "Bo"]);
+});
+
+test("removing everyone but the judge ends the game", () => {
+  const { g, ps, on } = setup();
+  G.setPhoto(g, ps[0]!.id, "p.jpg");
+  for (const p of ps.slice(1)) G.remove(g, p.id, on);
+  expect(g.phase).toBe("final");
+});

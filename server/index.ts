@@ -269,6 +269,7 @@ function isLaptop(req: Request, srv: Server<SocketData>) {
 
 const server = Bun.serve<SocketData>({
   port: PORT,
+  idleTimeout: 120, // seconds; photo uploads stall on weak Wi-Fi
   hostname: "0.0.0.0",
   maxRequestBodySize: MAX_UPLOAD,
   development: process.env.DEV === "1",
