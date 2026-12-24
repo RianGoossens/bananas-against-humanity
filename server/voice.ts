@@ -42,7 +42,7 @@ export async function speak(voice: VoiceName, text: string, file: string) {
         method: "POST",
         headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ...v.body, input: v.text(text) }),
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(8_000),
       });
       if (res.ok) return void (await Bun.write(file, await res.arrayBuffer()));
       const body = await res.text();

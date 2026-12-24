@@ -12,7 +12,7 @@ export const PHRASES = {
   third: "Op de derde plaats,",
   second: "Op de tweede plaats,",
   won: "heeft gewonnen!",
-  wonTogether: "hebben gewonnen!",
+  wonTogether: "staan samen op de eerste plaats!",
   tie: "Het is gelijkspel!",
   and: "en",
 } as const;
