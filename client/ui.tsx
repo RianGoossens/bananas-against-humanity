@@ -7,7 +7,7 @@ export function Avatar({ player }: { player: PlayerView | undefined }) {
   if (!player) return null;
   return (
     <span className={`avatar ${player.connected ? "" : "away"}`} style={{ background: colorOf(player.id) }}>
-      {player.avatar ? <img src={player.avatar} alt="" /> : [...player.name][0]?.toUpperCase()}
+      {player.avatar ? <img src={player.avatar} alt="" /> : <i>{[...player.name][0]?.toUpperCase()}</i>}
     </span>
   );
 }

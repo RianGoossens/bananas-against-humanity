@@ -53,7 +53,7 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
       </section>
       <section className="crowd">
         <h2>{view.players.length ? `${view.players.length} ${view.players.length === 1 ? "speler doet" : "spelers doen"} mee` : "Wie doet er mee?"}</h2>
-        <ul className="people">
+        <ul className={`people ${view.players.length > 10 ? "many" : ""}`}>
           {view.players.map((p) => (
             <li key={p.id}>
               <Avatar player={p} />
@@ -63,7 +63,6 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
           ))}
         </ul>
         <div className="setup">
-          {!sound.on && <button className="button small" onClick={sound.toggle}>Geluid aanzetten</button>}
           <div className="rounds">
             <span>Rondes</span>
             <button aria-label="Minder" disabled={rounds === null || rounds <= 1} onClick={() => setRounds(rounds! - 1)}>−</button>
@@ -74,6 +73,7 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
           <button className="button primary" disabled={missing > 0} onClick={() => send({ t: "start", rounds })}>
             {missing > 0 ? `Nog ${missing} ${missing === 1 ? "speler" : "spelers"} nodig` : "Start!"}
           </button>
+          {!sound.on && <button className="button small quiet" onClick={sound.toggle}>🔊 Geluid aan</button>}
         </div>
       </section>
     </div>
@@ -151,6 +151,14 @@ function Scores({ view }: { view: View }) {
   );
 }
 
+/** The column count that shows the images largest on a wide screen. */
+function bestColumns(count: number, ratio: number) {
+  const height = (cols: number) => Math.min(2.3 / cols / ratio, 1 / Math.ceil(count / cols));
+  let best = 1;
+  for (let c = 2; c <= count; c++) if (height(c) > height(best)) best = c;
+  return best;
+}
+
 /** All results: a grid, or one image fullscreen. Follows the judge while judging. */
 function Wall({ view, send }: { view: View; send: Send }) {
   const result = view.phase === "result";
@@ -159,6 +167,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
   const show = (id: string | null) => (result ? setLocal(id) : send({ t: "view", id }));
   const index = view.entries.findIndex((e) => e.id === shown);
   const entry = view.entries[index];
+  const [ratio, setRatio] = useState(4 / 3);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -175,7 +184,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
 
   const nextButton = result && <button className="button primary" onClick={() => send({ t: "next", turn: view.turn })}>Verder</button>;
   if (!entry) {
-    const cols = Math.ceil(Math.sqrt(view.entries.length * 1.2));
+    const cols = bestColumns(view.entries.length, ratio);
     return (
       <div className="wall">
         <div className="wall-head">
@@ -185,7 +194,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
         <div className="grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${Math.ceil(view.entries.length / cols)}, 1fr)` }}>
           {view.entries.map((e, i) => (
             <button key={e.id} className={e.id === view.winner ? "won" : ""} style={{ animationDelay: `${i * 0.15}s` }} onClick={() => show(e.id)}>
-              <img src={e.url} alt="" />
+              <img src={e.url} alt="" onLoad={(ev) => setRatio(ev.currentTarget.naturalWidth / ev.currentTarget.naturalHeight)} />
               <span>{e.prompt}{result && <b> {nameOf(view, e.playerId)}</b>}</span>
             </button>
           ))}
@@ -246,7 +255,7 @@ function Final({ view, send }: { view: View; send: Send }) {
           ))}
         </div>
       )}
-      <button className="button primary" onClick={() => send({ t: "newGame" })}>Nog een keer spelen</button>
+      <button className="button small quiet again" onClick={() => send({ t: "newGame" })}>Nog een keer!</button>
     </div>
   );
 }
