@@ -147,11 +147,12 @@ function JoinForm({ game, onDone }: { game: GameClient; onDone?: () => void }) {
     setName(value);
     try { sessionStorage.setItem(NAME_DRAFT, value); } catch {}
   };
+  // Leaving the form drops the draft, so it never shows up under another account. A closed page skips this.
+  useEffect(() => () => { try { sessionStorage.removeItem(NAME_DRAFT); } catch {} }, []);
   const { photo, choose } = usePhoto(400, true, game.setError);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     game.join(name, () => {
-      try { sessionStorage.removeItem(NAME_DRAFT); } catch {}
       if (photo) uploadImage("/api/avatar", photo.blob, photo.file).catch((err) => game.setError(err.message));
       onDone?.();
     });
