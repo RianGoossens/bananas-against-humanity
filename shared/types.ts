@@ -18,10 +18,10 @@ export interface PlayerView {
 
 export type AccountView = Pick<PlayerView, "id" | "name" | "avatar">;
 
+/** Prompts are never sent to others, also not at the end: they give away who made something. */
 export interface EntryView {
   id: string;
   url: string;
-  prompt: string;
   /** Whether this client liked it. */
   liked: boolean;
   /** Maker and like count: only present once the judge has chosen. */
@@ -40,7 +40,6 @@ export interface VoteView {
 export interface Highlight {
   photo: string;
   url: string;
-  prompt: string;
   playerId: string;
   likes: number;
 }
