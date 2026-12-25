@@ -145,7 +145,7 @@ test("likes: not your own, not by the judge, once each, secret until the choice"
     const v = G.viewFor(g, { playerId: p.id, host: false }, ctx(on));
     expect(v.entries.some((e) => "likes" in e || "playerId" in e)).toBe(false);
     expect(v.entries.find((e) => e.id === of(a).id)!.liked).toBe(p.id === b || p.id === c);
-    expect(v.favourites).toEqual([]);
+    expect(v.audience).toEqual([]);
   }
   G.pick(g, t.judgeId, of(b).id);
   // Still open after the choice, by the same rules, and it does not change the score.
@@ -155,7 +155,7 @@ test("likes: not your own, not by the judge, once each, secret until the choice"
   G.stop(g);
   expect(G.like(g, a, of(c).id, true)).toBe(false);
   const v = G.viewFor(g, { playerId: null, host: true }, ctx(on));
-  expect(v.favourites.map((h) => [h.playerId, h.likes])).toEqual([[a, 2]]);
+  expect(v.audience.map((w) => [w.playerId, w.likes])).toEqual([[a, 2]]);
   expect(v.players.find((p) => p.id === a)!.score).toBe(0);
 });
 
@@ -358,5 +358,21 @@ test("nobody ever gets the prompt of someone else, also not at the end", () => {
     G.next(g, on);
   }
   check();
-  expect(G.viewFor(g, { playerId: null, host: true }, ctx(on)).favourites.length).toBeGreaterThan(0);
+  expect(G.viewFor(g, { playerId: null, host: true }, ctx(on)).audience.length).toBeGreaterThan(0);
+});
+
+test("the audience prize goes to the most likes in total, with the three best photos", () => {
+  const g = G.newGame("t");
+  const [an, bo, cas] = ["An", "Bo", "Cas"].map((n) => G.join(g, n, null, new Set())) as [G.Player, G.Player, G.Player];
+  const entry = (p: G.Player, id: string, likes: number): G.Entry =>
+    ({ id, playerId: p.id, prompt: "x", status: "done", attempt: 1, file: "x.jpg", error: null, likes: Array.from({ length: likes }, (_, i) => `${i}`) });
+  const turn = (n: number, ...entries: G.Entry[]): G.Turn =>
+    ({ n, round: 1, judgeId: cas.id, photoId: `p${n}`, photo: "p.jpg", participants: [], entries, order: [], viewing: null, winner: null });
+  // Bo has the single most liked photo, An the most likes together.
+  g.turns = [turn(1, entry(an, "a1", 1), entry(bo, "b1", 5)), turn(2, entry(an, "a2", 3)), turn(3, entry(an, "a3", 2)), turn(4, entry(an, "a4", 2), entry(bo, "b2", 0))];
+  g.phase = "final";
+  const prize = () => G.viewFor(g, { playerId: null, host: true }, ctx(new Set())).audience;
+  expect(prize()).toEqual([{ playerId: an.id, likes: 8, photos: [{ url: "/img/entry/a2", likes: 3 }, { url: "/img/entry/a3", likes: 2 }, { url: "/img/entry/a4", likes: 2 }] }]);
+  g.turns.push(turn(5, entry(bo, "b3", 3)));
+  expect(prize().map((w) => [w.playerId, w.likes, w.photos.length])).toEqual([[an.id, 8, 3], [bo.id, 8, 2]]);
 });

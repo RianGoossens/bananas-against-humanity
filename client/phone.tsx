@@ -434,11 +434,11 @@ function Final({ view }: { view: View }) {
       {scored && mine?.rank === 1 && <Celebrate />}
       <h2>{!scored ? "Niemand heeft punten" : mine?.rank === 1 ? "Jij hebt gewonnen!" : `Je bent ${mine?.rank}e geworden`}</h2>
       <Ranking view={view} />
-      {view.favourites.length > 0 && <h3>❤️ Publieksprijs</h3>}
-      {view.favourites.map((h) => (
-        <figure key={h.url}>
-          <img className="photo" src={h.url} alt="" />
-          <figcaption><b>{nameOf(view, h.playerId)}</b> ❤️ {h.likes}</figcaption>
+      {view.audience.length > 0 && <h3>❤️ Publieksprijs</h3>}
+      {view.audience.map((w) => (
+        <figure key={w.playerId}>
+          <figcaption><b>{nameOf(view, w.playerId)}</b> ❤️ {w.likes}</figcaption>
+          {w.photos.map((p) => <img key={p.url} className="photo" src={p.url} alt="" />)}
         </figure>
       ))}
       {view.highlights.length > 0 && <h3>De winnende foto's</h3>}
