@@ -10,8 +10,9 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
 2. **A round = every player is the judge once.** So one round with N players has N turns.
 3. **A turn:**
    - The game plays a random unused photo from the judge's own collection and goes straight to `prompting`. A photo is never used twice, and the same file is refused per player. Only the owner sees their collection.
+   - The announcer calls the judge by name in every turn, also when no photo has to be chosen.
    - `photo`: only when the judge has no photos left. They choose one or more, or use the camera; one is played and the rest is kept.
-   - Photos can be added while waiting: always in an infinite game, otherwise only when someone has too few. Unused ones move to the next game with "Nog een keer!".
+   - Photos can be added while waiting, from the gallery or with the camera: always in an infinite game, otherwise only when someone has too few. Unused ones move to the next game with "Nog een keer!".
    - `prompting`: everyone else sees it and writes a prompt saying what to change. Generation starts as soon as a player submits.
    - `judging`: once everyone is done, the big screen and all phones show every result with its prompt, in a fullscreen swipeable gallery. The judge picks one favourite on their phone.
    - `result`: the winner is revealed and gets 1 point.

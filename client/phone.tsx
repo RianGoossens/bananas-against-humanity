@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
-import { cameraBroken, cameraClosed, cameraOpened, takeCameraLost } from "./camera.ts";
+import { cameraBroken, cameraClosed, cameraOpened, takeSelfieLost } from "./camera.ts";
 import { burst } from "./particles.ts";
 import { toJpeg, uploadImage, useGame, useUploads, type GameClient, type Uploads } from "./net.ts";
 import { Toys } from "./toys.tsx";
@@ -70,7 +70,7 @@ function FileButton({ label, capture, className, multiple, onFiles }: { label: s
         accept="image/*"
         capture={capture}
         multiple={multiple}
-        onClick={capture && cameraOpened}
+        onClick={capture && (() => cameraOpened(capture))}
         // React has no onCancel for inputs.
         ref={(el) => el?.addEventListener("cancel", cameraClosed)}
         onChange={(e) => {
@@ -107,7 +107,7 @@ function usePhoto(max: number, square: boolean, onError: (msg: string) => void) 
 /** Earlier players tap their name; new ones fill in the form. */
 function Entrance({ game, view }: { game: GameClient; view: View }) {
   const known = view.accounts.find((a) => a.id === view.knownId);
-  const [step, setStep] = useState<"me" | "list" | "new">(() => (takeCameraLost() || !view.accounts.length ? "new" : "me"));
+  const [step, setStep] = useState<"me" | "list" | "new">(() => (takeSelfieLost() || !view.accounts.length ? "new" : "me"));
   const enter = (a: AccountView) => game.send({ t: "rejoin", id: a.id });
   if (!view.accounts.length || step === "new")
     return (
@@ -182,7 +182,7 @@ function JoinForm({ game, onDone }: { game: GameClient; onDone?: () => void }) {
 }
 
 function Lobby({ game, view, collection }: { game: GameClient; view: View; collection: React.ReactNode }) {
-  const [editing, setEditing] = useState(takeCameraLost);
+  const [editing, setEditing] = useState(takeSelfieLost);
   if (editing) return <JoinForm game={game} onDone={() => setEditing(false)} />;
   return (
     <div className="stack">
@@ -228,14 +228,15 @@ function Collection({ game, view, uploads }: { game: GameClient; view: View; upl
       {view.phase === "lobby" && !have && <p className="hint">Ben jij de jury? Dan komt er eentje in het spel.</p>}
       <Thumbs game={game} view={view} />
       <Sending uploads={uploads} />
+      {cameraBroken && short > 0 && <CameraTip />}
       <FileButton className={short > 0 ? "primary" : "small quiet"} label={have ? "🖼️ Meer foto's" : "🖼️ Foto's kiezen"} multiple onFiles={uploads.add} />
+      {!cameraBroken && <FileButton className="small quiet" label="📷 Foto maken" capture="environment" onFiles={uploads.add} />}
     </section>
   );
 }
 
 /** For a judge who has no photos ready. The rest of what they choose is kept for later. */
 function PhotoPicker({ game, view, uploads }: { game: GameClient; view: View; uploads: Uploads }) {
-  useState(takeCameraLost); // The judge is already in the right place.
   const have = view.photos.length;
   const ready = have > 0 && !uploads.left;
   return (
