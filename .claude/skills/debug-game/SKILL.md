@@ -16,9 +16,11 @@ data/games/<YYYY-MM-DD_HHmmss>-<id>/
   events.jsonl     append-only log, one JSON object per line
   chat/<chatId>.wav              chat message as read aloud; the text is in events.jsonl
   avatars/<playerId>-<version>-original.<ext>   untouched profile picture
-  turns/<001>/
-    original.<ext>              untouched file from the phone
-    photo.jpg                   2048 px version, sent to the model
+  photos/                        everyone's collection; who owns what and what was used is in game.json
+    <photoId>.jpg               2048 px version, sent to the model
+    <photoId>-thumb.jpg         small version for the owner's overview
+    <photoId>-original.<ext>    untouched file from the phone
+  turns/<001>/                   the photo played is `photo` of the turn in game.json (older games: photo.jpg here)
     <playerId>-<attempt>.jpg    full 2K result
     <playerId>-<attempt>-web.jpg   version shown in browsers
     <playerId>-<attempt>.json
@@ -33,7 +35,7 @@ data/games/<YYYY-MM-DD_HHmmss>-<id>/
 # Investigating
 
 1. Find the game folder by date and read `events.jsonl` in order around the problem. Trust it over `game.json`, which only shows the end state.
-2. For a bad image, compare `photo.jpg`, the prompt and the result.
+2. For a bad image, compare the photo of the turn, the prompt and the result.
 3. Reproduce game-flow bugs as a state machine test from the events.
 
 ```bash

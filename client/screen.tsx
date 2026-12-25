@@ -5,7 +5,7 @@ import { useEffects } from "./effects.ts";
 import { useGame } from "./net.ts";
 import { PRIZE_AT, useSounds } from "./sounds.ts";
 import { Doodles } from "./toys.tsx";
-import { Avatar, Loader, nameOf, playerOf, points, Progress, Ranking } from "./ui.tsx";
+import { Avatar, Loader, nameOf, names, playerOf, points, Progress, Ranking } from "./ui.tsx";
 
 type Send = (m: ClientMessage) => void;
 type Sound = ReturnType<typeof useSounds>;
@@ -54,7 +54,10 @@ function Qr({ url }: { url: string }) {
 const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
 
 function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send; sound: Sound; url: string; onOtherUrl: () => void }) {
-  const [rounds, setRounds] = useState<number | null>(view.rounds);
+  const { rounds } = view;
+  const setRounds = (rounds: number | null) => send({ t: "rounds", rounds });
+  // They can choose during the game too, so this never blocks the start.
+  const short = view.players.filter((p) => p.photos < (rounds ?? 1));
   const missing = MIN_PLAYERS - view.players.length;
   return (
     <div className="lobby">
@@ -75,10 +78,12 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
             <li key={p.id}>
               <Avatar player={p} />
               {p.name}
+              <small className={short.includes(p) ? "" : "enough"}>📷 {p.photos}{rounds !== null && `/${rounds}`}</small>
               <button className="remove" aria-label={`${p.name} verwijderen`} onClick={() => send({ t: "remove", id: p.id })}>×</button>
             </li>
           ))}
         </ul>
+        {short.length > 0 && <p className="short">📷 Nog foto's kiezen op je telefoon: <b>{names(short.map((p) => p.name))}</b></p>}
         <div className="setup">
           <div className="rounds">
             <span>Rondes</span>
@@ -88,7 +93,7 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
             <button className={rounds === null ? "on" : ""} aria-pressed={rounds === null} onClick={() => setRounds(rounds === null ? 1 : null)}>Oneindig</button>
           </div>
           <button className="button primary" disabled={missing > 0} onClick={() => { document.documentElement.requestFullscreen?.().catch(() => {}); send({ t: "start", rounds }); }}>
-            {missing > 0 ? `Nog ${missing} ${missing === 1 ? "speler" : "spelers"} nodig` : "Start!"}
+            {missing > 0 ? `Nog ${missing} ${missing === 1 ? "speler" : "spelers"} nodig` : short.length ? "Toch starten" : "Start!"}
           </button>
           {!sound.on && <button className="button small quiet" onClick={sound.toggle}>🔊 Geluid aan</button>}
         </div>
@@ -121,6 +126,7 @@ function Game({ view, send, sound, url }: { view: View; send: Send; sound: Sound
           <img src={view.photo!} alt="De foto van de jury" />
           <aside>
             <h1>Verzin iets geks!</h1>
+            <p className="owner"><Avatar player={playerOf(view, view.judgeId)} /><span><b>{judge}</b> is de jury</span></p>
             <Progress view={view} />
             {view.progress.some((p) => p.status === "done") && (
               <button className="button small quiet" onClick={() => send({ t: "force", turn: view.turn })}>Niet meer wachten</button>
