@@ -128,7 +128,12 @@ function announce(old: View, now: View) {
     if (now.phase === "photo") {
       if (old.phase === "lobby") announcer.say([phrase("start")], 2.3);
       announcer.say([judge, phrase("judge")], 0.6);
-    } else if (now.phase === "prompting") announcer.say([phrase("think")], 0.5);
+    } else if (now.phase === "prompting") {
+      if (old.phase === "lobby") announcer.say([phrase("start")], 2.3);
+      // After the photo screen they have already been called.
+      if (old.phase !== "photo") announcer.say([judge, phrase("isJudge")], 0.6);
+      announcer.say([phrase("think")], 0.5);
+    }
     else if (now.phase === "judging") {
       announcer.say([phrase("ready")], 1.8);
       announcer.say([judge, phrase("choose")]);

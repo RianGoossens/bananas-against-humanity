@@ -5,6 +5,13 @@ export const MAX_NAME = 40;
 /** Only guards against accidental huge pastes. */
 export const MAX_PROMPT = 5000;
 
+/** A photo a player has ready for when they are the judge. */
+export interface Photo {
+  id: string;
+  /** Of the content, to refuse the same photo twice. */
+  hash: string;
+  used: boolean;
+}
 export interface Player {
   id: string;
   token: string;
@@ -13,6 +20,8 @@ export interface Player {
   avatar: number;
   score: number;
   removed: boolean;
+  /** Used ones stay listed, so they cannot come back. Missing in older games. */
+  photos?: Photo[];
 }
 export interface Entry {
   id: string;
@@ -99,11 +108,63 @@ export function rejoin(g: Game, account: Pick<Player, "id" | "token" | "name" | 
   return player;
 }
 
+export function setRounds(g: Game, rounds: number | null) {
+  if (g.phase !== "lobby") return;
+  if (rounds !== null && !(Number.isInteger(rounds) && rounds >= 1)) throw new GameError("Ongeldig aantal rondes.");
+  g.rounds = rounds;
+}
+
+// ---------- photo collections ----------
+
+export const photoFile = (id: string) => `photos/${id}.jpg`;
+export const thumbFile = (id: string) => `photos/${id}-thumb.jpg`;
+export const unused = (p: Player) => (p.photos ?? []).filter((x) => !x.used);
+
+/** Returns null when this player already chose this photo, also when it has been played. */
+export function addPhoto(p: Player, id: string, hash: string): Photo | null {
+  if (p.photos?.some((x) => x.hash === hash)) return null;
+  const photo = { id, hash, used: false };
+  (p.photos ??= []).push(photo);
+  return photo;
+}
+
+export function removePhoto(p: Player, id: unknown) {
+  const before = p.photos?.length;
+  p.photos = p.photos?.filter((x) => x.used || x.id !== id);
+  return p.photos?.length !== before;
+}
+
+/** Turns as judge this player still has to come. An infinite game only needs the next one. */
+function photosWanted(g: Game, p: Player) {
+  if (g.phase === "final") return 0;
+  if (g.rounds === null) return 1;
+  return g.phase === "lobby" ? g.rounds : g.rounds - g.round + (g.judged.includes(p.id) ? 0 : 1);
+}
+
+/** Starts the turn with a random photo of the judge. False when they have none. */
+function playRandom(g: Game, turn: Turn) {
+  const pool = unused(g.players.find((p) => p.id === turn.judgeId)!);
+  const photo = pool[Math.floor(Math.random() * pool.length)];
+  if (!photo) return false;
+  photo.used = true;
+  turn.photoId = photo.id;
+  turn.photo = photoFile(photo.id);
+  turn.participants = active(g).filter((p) => p.id !== turn.judgeId).map((p) => p.id);
+  g.phase = "prompting";
+  return true;
+}
+
+/** The judge had no photos when the turn began, and has added some. */
+export function playPhoto(g: Game, playerId: string) {
+  const turn = currentTurn(g);
+  if (!turn || g.phase !== "photo" || turn.judgeId !== playerId) throw new GameError("Je kunt nu geen foto kiezen.");
+  if (!playRandom(g, turn)) throw new GameError("Kies eerst een foto.");
+}
+
 export function start(g: Game, rounds: number | null, connected: Set<string>) {
   if (g.phase !== "lobby") return;
   if (active(g).length < MIN_PLAYERS) throw new GameError(`Je hebt minstens ${MIN_PLAYERS} spelers nodig.`);
-  if (rounds !== null && !(Number.isInteger(rounds) && rounds >= 1)) throw new GameError("Ongeldig aantal rondes.");
-  g.rounds = rounds;
+  setRounds(g, rounds);
   g.round = 1;
   beginTurn(g, connected);
 }
@@ -131,20 +192,7 @@ function beginTurn(g: Game, present: Set<string>) {
     participants: [], entries: [], order: [], viewing: null, winner: null,
   });
   g.phase = "photo";
-}
-
-/** Checks that this player may set the photo now. */
-export function assertMayUpload(g: Game, playerId: string): Turn {
-  const turn = currentTurn(g);
-  if (!turn || g.phase !== "photo" || turn.judgeId !== playerId) throw new GameError("Je kunt nu geen foto kiezen.");
-  return turn;
-}
-
-export function setPhoto(g: Game, playerId: string, file: string) {
-  const turn = assertMayUpload(g, playerId);
-  turn.photo = file;
-  turn.participants = active(g).filter((p) => p.id !== playerId).map((p) => p.id);
-  g.phase = "prompting";
+  playRandom(g, g.turns.at(-1)!);
 }
 
 export function submitPrompt(g: Game, playerId: string, rawText: unknown): Entry | null {
@@ -222,6 +270,8 @@ export function stopWaiting(g: Game, present: Set<string>) {
   const turn = currentTurn(g);
   if (!turn) return;
   if (g.phase === "photo") {
+    // They added photos but did not get to starting.
+    if (playRandom(g, turn)) return;
     const others = new Set([...present].filter((id) => id !== turn.judgeId));
     beginTurn(g, others);
     // They get one more chance later in the round, unless only people who are away remain.
@@ -315,6 +365,7 @@ export function remove(g: Game, playerId: string, connected: Set<string>) {
 
 /** Finds the file behind a public image id. */
 export function imageFile(g: Game, kind: string, id: string): string | null {
+  if (kind === "thumb") return g.players.some((p) => p.photos?.some((x) => x.id === id)) ? thumbFile(id) : null;
   for (const t of g.turns) {
     if (kind === "photo" && t.photoId === id) return t.photo;
     if (kind === "entry") {
@@ -334,6 +385,7 @@ export function viewFor(
   const entryUrl = (id: string) => `/img/entry/${id}`;
   const revealed = g.phase === "result" || g.phase === "final";
   const showEntries = !!turn && (g.phase === "judging" || g.phase === "result");
+  const me = active(g).find((p) => p.id === who.playerId);
   const mine = turn && who.playerId ? turn.entries.find((e) => e.playerId === who.playerId) : undefined;
   // Someone who left can still have won a turn, so keep them for the name lookup.
   const highlight = (t: Turn, e: Entry): Highlight =>
@@ -353,11 +405,13 @@ export function viewFor(
     turn: turn?.n ?? 0,
     judgeId: turn?.judgeId ?? null,
     players: listed.map((p) => ({
-      id: p.id, name: p.name, score: p.score, connected: ctx.connected.has(p.id),
+      id: p.id, name: p.name, score: p.score, connected: ctx.connected.has(p.id), photos: unused(p).length,
       avatar: p.avatar ? `/img/avatar/${p.id}?v=${p.avatar}` : null,
       voice: who.host ? ctx.voice(p) : null,
     })),
     photo: turn?.photo ? `/img/photo/${turn.photoId}` : null,
+    photos: me ? unused(me).map(({ id }) => ({ id, url: `/img/thumb/${id}` })) : [],
+    photosWanted: me ? photosWanted(g, me) : 0,
     progress: turn && g.phase === "prompting"
       ? turn.participants
           .filter((id) => listed.some((p) => p.id === id))
