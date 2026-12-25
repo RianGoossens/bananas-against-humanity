@@ -76,6 +76,22 @@ export interface View {
   knownId: string | null;
 }
 
+/** When phones may play on the big screen: never while results are being judged or shown. */
+export const TOY_PHASES: readonly Phase[] = ["lobby", "photo", "prompting"];
+export const FUN = ["🍌", "❤️", "😂", "🎅", "🎉", "🎆"] as const;
+export type Fun = (typeof FUN)[number];
+/** From 0 to 1 over the width and height of the big screen. */
+export type Point = [x: number, y: number];
+export const CHAT_LENGTH = 120;
+/** Milliseconds between two chat messages of one phone: they are all read aloud. */
+export const CHAT_EVERY = 3000;
+/** What a waiting player does, passed on to the big screens. Only chat is stored. */
+export type ToyMessage =
+  | { t: "fun"; playerId: string; emoji: Fun }
+  | { t: "draw"; playerId: string; points: Point[]; end: boolean }
+  /** `voice`: clip of the message being read, made when it is fetched. */
+  | { t: "chat"; playerId: string; id: string; text: string; voice: string | null };
+
 export type ClientMessage =
   | { t: "hello"; token: string | null; host: boolean }
   | { t: "join"; name: string; token: string | null }
@@ -84,6 +100,9 @@ export type ClientMessage =
   | { t: "view"; id: string | null }
   | { t: "pick"; id: string }
   | { t: "like"; id: string; on: boolean }
+  | { t: "fun"; emoji: Fun }
+  | { t: "draw"; points: Point[]; end: boolean }
+  | { t: "chat"; text: string }
   | { t: "vote"; kind: VoteKind; turn: number; phase: Phase }
   | { t: "next"; turn: number; phase: Phase }
   | { t: "start"; rounds: number | null }
@@ -92,12 +111,17 @@ export type ClientMessage =
   | { t: "stop" }
   | { t: "remove"; id: string }
   | { t: "newGame" }
+  /** This big screen plays the sound now. */
+  | { t: "sound" }
   | { t: "ping" };
 
 export type ServerMessage =
   | { t: "state"; view: View }
+  | ToyMessage
   | { t: "welcome"; token: string }
   | { t: "error"; msg: string }
+  /** Another big screen took over the sound. */
+  | { t: "mute" }
   | { t: "pong" };
 
 export interface Ranked {

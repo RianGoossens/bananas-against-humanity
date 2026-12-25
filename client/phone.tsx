@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
+import { cameraBroken, cameraClosed, cameraOpened, takeCameraLost } from "./camera.ts";
 import { burst } from "./particles.ts";
 import { toJpeg, uploadImage, useGame, type GameClient } from "./net.ts";
+import { Toys } from "./toys.tsx";
 import { Avatar, Celebrate, Img, Loader, nameOf, names, playerOf, points, Progress, Ranking } from "./ui.tsx";
 
 export function Phone() {
@@ -34,7 +36,7 @@ function Playing({ game, view }: { game: GameClient; view: View }) {
       </header>
       <main key={`${view.phase}-${view.turn}`}>
         {view.phase === "lobby" && <Lobby game={game} view={view} />}
-        {view.phase === "photo" && (judging ? <PhotoPicker game={game} /> : <Loader>{judge} kiest een foto…</Loader>)}
+        {view.phase === "photo" && (judging ? <PhotoPicker game={game} /> : <div className="stack"><Loader>{judge} kiest een foto…</Loader><Toys game={game} view={view} /></div>)}
         {view.phase === "prompting" && <Prompting game={game} view={view} />}
         {view.phase === "result" && <Result game={game} view={view} />}
         {view.phase === "standings" && <Standings game={game} view={view} />}
@@ -65,7 +67,11 @@ function FileButton({ label, capture, className, onFile }: { label: string; capt
         type="file"
         accept="image/*"
         capture={capture}
+        onClick={capture && cameraOpened}
+        // React has no onCancel for inputs.
+        ref={(el) => el?.addEventListener("cancel", cameraClosed)}
         onChange={(e) => {
+          cameraClosed();
           const f = e.target.files?.[0];
           e.target.value = "";
           if (f) onFile(f);
@@ -73,6 +79,11 @@ function FileButton({ label, capture, className, onFile }: { label: string; capt
       />
     </label>
   );
+}
+
+/** For phones that close the page when the camera opens. */
+function CameraTip() {
+  return <p className="hint">Maak je foto met de camera-app van je telefoon. Kom dan terug en kies hem hier.</p>;
 }
 
 /** Picks a photo, converts it and keeps a preview. */
@@ -93,7 +104,7 @@ function usePhoto(max: number, square: boolean, onError: (msg: string) => void) 
 /** Earlier players tap their name; new ones fill in the form. */
 function Entrance({ game, view }: { game: GameClient; view: View }) {
   const known = view.accounts.find((a) => a.id === view.knownId);
-  const [step, setStep] = useState<"me" | "list" | "new">(view.accounts.length ? "me" : "new");
+  const [step, setStep] = useState<"me" | "list" | "new">(() => (takeCameraLost() || !view.accounts.length ? "new" : "me"));
   const enter = (a: AccountView) => game.send({ t: "rejoin", id: a.id });
   if (!view.accounts.length || step === "new")
     return (
@@ -124,13 +135,23 @@ function Entrance({ game, view }: { game: GameClient; view: View }) {
   );
 }
 
+const NAME_DRAFT = "draft-name";
+
 function JoinForm({ game, onDone }: { game: GameClient; onDone?: () => void }) {
   const me = game.view && playerOf(game.view, game.view.meId);
-  const [name, setName] = useState(me?.name ?? "");
+  // Phones may reload the page while the camera is open.
+  const [name, setName] = useState(() => {
+    try { return sessionStorage.getItem(NAME_DRAFT) || me?.name || ""; } catch { return me?.name ?? ""; }
+  });
+  const write = (value: string) => {
+    setName(value);
+    try { sessionStorage.setItem(NAME_DRAFT, value); } catch {}
+  };
   const { photo, choose } = usePhoto(400, true, game.setError);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     game.join(name, () => {
+      try { sessionStorage.removeItem(NAME_DRAFT); } catch {}
       if (photo) uploadImage("/api/avatar", photo.blob, photo.file).catch((err) => game.setError(err.message));
       onDone?.();
     });
@@ -141,22 +162,23 @@ function JoinForm({ game, onDone }: { game: GameClient; onDone?: () => void }) {
       {!me && <h1 className="logo">Bananen<br />tegen de<br />Mensheid</h1>}
       <label className="field">
         Hoe heet je?
-        <input placeholder="Je naam" value={name} onChange={(e) => setName(e.target.value)}  autoComplete="given-name" enterKeyHint="done" />
+        <input placeholder="Je naam" value={name} onChange={(e) => write(e.target.value)} autoComplete="given-name" enterKeyHint="done" />
       </label>
       <div className="avatar-pick">
         {preview ? <img src={preview} alt="Jouw profielfoto" /> : <span aria-hidden>🙂</span>}
         <div>
-          <FileButton className="small" label="📷 Selfie" capture="user" onFile={choose} />
-          <FileButton className="small quiet" label="🖼️ Kiezen" onFile={choose} />
+          {!cameraBroken && <FileButton className="small" label="📷 Selfie" capture="user" onFile={choose} />}
+          <FileButton className={cameraBroken ? "small" : "small quiet"} label={cameraBroken ? "🖼️ Foto kiezen" : "🖼️ Kiezen"} onFile={choose} />
         </div>
       </div>
+      {cameraBroken && !photo && <CameraTip />}
       <button className="button primary" disabled={!name.trim()}>{me ? "Klaar!" : "Meedoen!"}</button>
     </form>
   );
 }
 
 function Lobby({ game, view }: { game: GameClient; view: View }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(takeCameraLost);
   if (editing) return <JoinForm game={game} onDone={() => setEditing(false)} />;
   return (
     <div className="stack">
@@ -165,12 +187,14 @@ function Lobby({ game, view }: { game: GameClient; view: View }) {
       <ul className="people">
         {view.players.map((p) => <li key={p.id}><Avatar player={p} />{p.name}</li>)}
       </ul>
+      <Toys game={game} view={view} />
       <button className="button small quiet" onClick={() => setEditing(true)}>Wijzigen</button>
     </div>
   );
 }
 
 function PhotoPicker({ game }: { game: GameClient }) {
+  useState(takeCameraLost); // The judge is already in the right place.
   const { photo, choose } = usePhoto(2048, false, game.setError);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
@@ -186,11 +210,12 @@ function PhotoPicker({ game }: { game: GameClient }) {
     <div className="stack">
       <h2>Jij bent de jury!</h2>
       {photo ? <img className="photo" src={photo.url} alt="Gekozen foto" /> : <p className="lead">Maak een leuke foto voor de rest.</p>}
+      {cameraBroken && !photo && <CameraTip />}
       {photo && <button className="button primary" disabled={busy} onClick={submit}>{busy ? "Versturen…" : "Deze is goed!"}</button>}
       {!busy && (
         <div className={photo ? "row" : "stack"}>
-          <FileButton className={photo ? "small quiet" : "primary"} label={photo ? "📷 Opnieuw" : "📷 Foto maken"} capture="environment" onFile={choose} />
-          <FileButton className={photo ? "small quiet" : ""} label={photo ? "🖼️ Andere" : "🖼️ Foto kiezen"} onFile={choose} />
+          {!cameraBroken && <FileButton className={photo ? "small quiet" : "primary"} label={photo ? "📷 Opnieuw" : "📷 Foto maken"} capture="environment" onFile={choose} />}
+          <FileButton className={photo ? "small quiet" : cameraBroken ? "primary" : ""} label={photo ? "🖼️ Andere" : "🖼️ Foto kiezen"} onFile={choose} />
         </div>
       )}
     </div>
@@ -210,18 +235,21 @@ function Prompting({ game, view }: { game: GameClient; view: View }) {
   const { mine } = view;
   const joining = view.progress.some((p) => p.playerId === view.meId);
   const photo = <Img className="photo" src={view.photo!} alt="De foto van de jury" />;
+  // The key keeps a line going when the screen above it changes.
+  const toys = <Toys key="toys" game={game} view={view} />;
 
   if (view.judgeId === view.meId)
-    return <div className="stack">{photo}<Progress view={view} /></div>;
-  if (!joining) return <div className="stack">{photo}<h2>Straks mag jij ook!</h2></div>;
+    return <div className="stack">{photo}<Progress view={view} />{toys}</div>;
+  if (!joining) return <div className="stack">{photo}<h2>Straks mag jij ook!</h2>{toys}</div>;
   if (mine?.status === "making")
-    return <div className="stack"><Loader>Je foto wordt gemaakt…</Loader><p className="quote">“{mine.prompt}”</p></div>;
+    return <div className="stack"><Loader>Je foto wordt gemaakt…</Loader><p className="quote">“{mine.prompt}”</p>{toys}</div>;
   if (mine?.status === "done")
     return (
       <div className="stack">
         <Img className="photo" src={mine.url!} alt={mine.prompt} />
         <p className="quote">“{mine.prompt}”</p>
         <p className="hint">Nog even wachten op {names(view.waitingFor.map((id) => nameOf(view, id)))}…</p>
+        {toys}
       </div>
     );
   return (
@@ -283,12 +311,31 @@ function JudgingView({ game, view }: { game: GameClient; view: View }) {
             {sure === e.id ? "Zeker? Tik nog eens" : "🏆 Deze wint!"}
           </button>
         ) : (
-          e.id === view.mine?.id
-            ? <p className="own">🤫 Deze is van jou</p>
-            : <button className={`button like ${e.liked ? "on" : ""}`} aria-pressed={e.liked} onClick={(ev) => { if (!e.liked) burst(ev.currentTarget, ["❤️", "💖"], 14, 0.9); game.send({ t: "like", id: e.id, on: !e.liked }); }}>{e.liked ? "❤️ Leuk!" : "🤍 Leuk?"}</button>
+          <Like game={game} view={view} entry={e} />
         )
       }
     />
+  );
+}
+
+/** Works until the next turn. Counts show once the judge has chosen. */
+function Like({ game, view, entry: e }: { game: GameClient; view: View; entry: EntryView }) {
+  const count = e.likes ? ` ${e.likes}` : "";
+  if (e.id === view.mine?.id || view.judgeId === view.meId) {
+    if (view.phase === "judging") return <p className="own">🤫 Deze is van jou</p>;
+    return count ? <p className="own">❤️{count}</p> : null;
+  }
+  return (
+    <button
+      className={`button like ${e.liked ? "on" : ""}`}
+      aria-pressed={e.liked}
+      onClick={(ev) => {
+        if (!e.liked) burst(ev.currentTarget, ["❤️", "💖"], 14, 0.9);
+        game.send({ t: "like", id: e.id, on: !e.liked });
+      }}
+    >
+      {e.liked ? "❤️ Leuk!" : "🤍 Leuk?"}{count}
+    </button>
   );
 }
 
@@ -296,13 +343,23 @@ function Result({ game, view }: { game: GameClient; view: View }) {
   const winner = view.entries.find((e) => e.id === view.winner);
   if (!winner) return null;
   const won = winner.playerId === view.meId;
+  const others = view.entries.filter((e) => e !== winner);
   return (
     <div className="stack">
       {won && <Celebrate />}
       <h2>{won ? "Jij wint! 🏆" : `${nameOf(view, winner.playerId)} wint! 🏆`}</h2>
       <Img className="photo" src={winner.url} alt={winner.prompt} />
       <p className="quote">“{winner.prompt}”</p>
-      <Continue game={game} view={view} />
+      <Like game={game} view={view} entry={winner} />
+      {others.length > 0 && <h3>De andere foto's</h3>}
+      {others.map((e) => (
+        <figure key={e.id}>
+          <Img className="photo" src={e.url} alt={e.prompt} />
+          <figcaption>“{e.prompt}” <b>{nameOf(view, e.playerId)}</b></figcaption>
+          <Like game={game} view={view} entry={e} />
+        </figure>
+      ))}
+      <div className="continue"><Continue game={game} view={view} /></div>
     </div>
   );
 }

@@ -49,15 +49,22 @@ export class Announcer {
     return { buffer, start: from / buffer.sampleRate, length: (to - from) / buffer.sampleRate, gain: Math.min(0.2 / rms, 1.4 / peak) };
   }
 
-  /** Queues a sentence. `delay` is the earliest start in seconds from now. */
-  say(urls: (string | null)[], delay = 0) {
-    if (urls.some((u) => !u)) return;
+  /** Waits for a clip that is still being made, without holding up the queue. Used once, so it is not kept. */
+  async ready(url: string) {
+    const clip = await this.load(url);
+    return !!clip;
+  }
+  forget(url: string) { this.clips.delete(url); }
+
+  /** Queues a sentence. `delay` is the earliest start in seconds from now. Gives its start and length, or null when it is not played. */
+  say(urls: (string | null)[], delay = 0): Promise<{ wait: number; length: number } | null> {
+    if (urls.some((u) => !u)) return Promise.resolve(null);
     const epoch = this.epoch;
     const earliest = this.ctx.currentTime + delay;
     const loading = Promise.all(urls.map((u) => this.load(u!)));
-    this.queue = this.queue.then(async () => {
+    const said = this.queue.then(async () => {
       const clips = await loading;
-      if (epoch !== this.epoch || clips.some((c) => !c)) return;
+      if (epoch !== this.epoch || clips.some((c) => !c)) return null;
       let t = Math.max(earliest, this.freeAt, this.ctx.currentTime + 0.02);
       const begin = t;
       for (const clip of clips as Clip[]) {
@@ -74,7 +81,10 @@ export class Announcer {
       // Effects step back while the announcer talks.
       this.effects.gain.setTargetAtTime(0.18, begin, 0.05);
       this.effects.gain.setTargetAtTime(0.5, t, 0.2);
+      return { wait: begin - this.ctx.currentTime, length: t - begin };
     });
+    this.queue = said;
+    return said;
   }
 
   /** Forgets sentences that have not started. With `all`, also stops the current one. */

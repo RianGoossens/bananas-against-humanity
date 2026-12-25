@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { isBusy402, retryDelay } from "./openrouter.ts";
 import { DATA } from "./store.ts";
 
+interface Voice { body: object; ext: string; text: (s: string) => string }
+
 const eleven = (voice: string) => ({
   body: { model: "elevenlabs/eleven-v4", voice, response_format: "mp3", provider: { options: { elevenlabs: { language_code: "nl" } } } },
   ext: "mp3",
@@ -26,6 +28,18 @@ export const VOICES = {
 };
 export type VoiceName = keyof typeof VOICES;
 
+/** Chat messages each get a random one of these. */
+const CHAT_VOICES = [
+  ["Aoede", "een vrolijke jonge vrouw"],
+  ["Kore", "een strenge juffrouw"],
+  ["Leda", "een giechelend meisje"],
+  ["Gacrux", "een deftige oude tante"],
+  ["Puck", "een plagerige jongen"],
+  ["Charon", "een nieuwslezer die alles bloedserieus neemt"],
+  ["Fenrir", "een veel te enthousiaste sportcommentator"],
+  ["Algenib", "een nonkel met een schorre stem aan de toog"],
+].map(([voice, who]) => gemini(voice!, `Je bent ${who} uit Vlaanderen. Lees de tekst letterlijk voor, in het Nederlands met een sterk en duidelijk Vlaams accent uit België.`));
+
 const wanted = process.env.VOICE || "vlaamsevrouw";
 export const VOICE: VoiceName = wanted in VOICES ? (wanted as VoiceName) : "vlaamsevrouw";
 if (wanted !== VOICE) console.warn(`Unknown VOICE "${wanted}", using "${VOICE}". Choose from: ${Object.keys(VOICES).join(", ")}`);
@@ -33,10 +47,9 @@ if (wanted !== VOICE) console.warn(`Unknown VOICE "${wanted}", using "${VOICE}".
 export const ASSETS = join(import.meta.dir, "..", "assets", "voice");
 const NAMES = join(DATA, "voice", VOICE);
 
-export async function speak(voice: VoiceName, text: string, file: string) {
-  const v = VOICES[voice];
+export async function speak(v: Voice, text: string, file: string, tries = 6) {
   let error = "";
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < tries; i++) {
     try {
       const res = await fetch("https://openrouter.ai/api/v1/audio/speech", {
         method: "POST",
@@ -71,9 +84,16 @@ export async function ensureName(name: string) {
   const file = nameFile(name);
   if (!busy.has(file)) {
     mkdirSync(NAMES, { recursive: true });
-    busy.set(file, speak(VOICE, `${spoken(name)}!`, file).finally(() => busy.delete(file)));
+    busy.set(file, speak(VOICES[VOICE], `${spoken(name)}!`, file).finally(() => busy.delete(file)));
   }
   await busy.get(file);
 }
+
+/** Without emoji; punctuation stays, it changes how a sentence sounds. */
+const readable = (text: string) => text.replace(/[^\p{L}\p{N}\p{P}\s]/gu, " ").replace(/\s+/g, " ").trim();
+/** A message of only emoji has nothing to read out. */
+export const canSay = (text: string) => !!process.env.OPENROUTER_API_KEY && /[\p{L}\p{N}]/u.test(readable(text));
+/** Reads a chat message with a random voice. Few tries: an old message is no fun. */
+export const sayChat = (text: string, file: string) => speak(CHAT_VOICES[Math.floor(Math.random() * CHAT_VOICES.length)]!, readable(text), file, 2);
 
 export const hasPhrases = () => existsSync(join(ASSETS, VOICE)) && readdirSync(join(ASSETS, VOICE)).length > 0;
