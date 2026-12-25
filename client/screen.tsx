@@ -237,7 +237,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
           {view.entries.map((e, i) => (
             <button key={e.id} className={e.id === view.winner ? "won" : ""} style={{ animationDelay: `${i * 0.15}s` }} onClick={() => show(e.id)}>
               <img src={e.url} alt="" onLoad={(ev) => setRatio(ev.currentTarget.naturalWidth / ev.currentTarget.naturalHeight)} />
-              <span>{result && <b>{nameOf(view, e.playerId)} </b>}{e.prompt}</span>
+              {result && <span><b>{nameOf(view, e.playerId)}</b></span>}
               {!!e.likes && <em className="hearts">❤️ {e.likes}</em>}
             </button>
           ))}
@@ -249,14 +249,13 @@ function Wall({ view, send }: { view: View; send: Send }) {
   return (
     <div className={`spotlight ${won ? "won" : ""}`}>
       <div className="stage">
-        <img key={entry.id} src={entry.url} alt={entry.prompt} />
+        <img key={entry.id} src={entry.url} alt="Een resultaat" />
         <figure className="before"><img src={view.photo!} alt="" /><figcaption>Origineel</figcaption></figure>
       </div>
       <footer>
         {result && <div className="maker"><Avatar player={playerOf(view, entry.playerId)} /><b>{nameOf(view, entry.playerId)}{won ? " wint!" : ""}</b></div>}
         {!!entry.likes && <em className="hearts">❤️ {entry.likes}</em>}
-        <p className={`quote ${entry.prompt.length > 140 ? "long" : ""}`}>“{entry.prompt}”</p>
-        <button className="button small quiet" onClick={() => show(null)}>Alle foto's</button>
+        <button className="button small quiet grow" onClick={() => show(null)}>Alle foto's</button>
         {nextButton}
       </footer>
     </div>
@@ -300,7 +299,7 @@ function Final({ view, send }: { view: View; send: Send }) {
       {view.highlights.length > 0 && (
         <div className="reel">
           {view.highlights.map((h) => (
-            <figure key={h.url}><img src={h.url} alt={h.prompt} /><figcaption>“{h.prompt}” <b>{nameOf(view, h.playerId)}</b></figcaption></figure>
+            <figure key={h.url}><img src={h.url} alt="" /><figcaption><b>{nameOf(view, h.playerId)}</b></figcaption></figure>
           ))}
         </div>
       )}
@@ -310,8 +309,8 @@ function Final({ view, send }: { view: View; send: Send }) {
           <div className="prize-photos">
             {view.favourites.map((h) => (
               <figure key={h.url}>
-                <img src={h.url} alt={h.prompt} />
-                <figcaption><Avatar player={playerOf(view, h.playerId)} /><b>{nameOf(view, h.playerId)}</b><span>“{h.prompt}”</span><em>❤️ {h.likes}</em></figcaption>
+                <img src={h.url} alt="" />
+                <figcaption><Avatar player={playerOf(view, h.playerId)} /><b>{nameOf(view, h.playerId)}</b><em>❤️ {h.likes}</em></figcaption>
               </figure>
             ))}
           </div>

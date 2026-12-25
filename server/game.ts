@@ -389,7 +389,7 @@ export function viewFor(
   const mine = turn && who.playerId ? turn.entries.find((e) => e.playerId === who.playerId) : undefined;
   // Someone who left can still have won a turn, so keep them for the name lookup.
   const highlight = (t: Turn, e: Entry): Highlight =>
-    ({ photo: `/img/photo/${t.photoId}`, url: entryUrl(e.id), prompt: e.prompt, playerId: e.playerId, likes: e.likes?.length ?? 0 });
+    ({ photo: `/img/photo/${t.photoId}`, url: entryUrl(e.id), playerId: e.playerId, likes: e.likes?.length ?? 0 });
   // Skipped turns count too: their results were shown and liked.
   const liked = g.phase === "final" ? g.turns.flatMap((t) => t.entries.filter((e) => e.likes?.length).map((e) => highlight(t, e))) : [];
   const mostLikes = Math.max(0, ...liked.map((h) => h.likes));
@@ -423,7 +423,7 @@ export function viewFor(
     entries: showEntries
       ? turn.order.map((id) => {
           const e = turn.entries.find((e) => e.id === id)!;
-          return { id, url: entryUrl(id), prompt: e.prompt, liked: !!who.playerId && !!e.likes?.includes(who.playerId), ...(revealed ? { playerId: e.playerId, likes: e.likes?.length ?? 0 } : {}) };
+          return { id, url: entryUrl(id), liked: !!who.playerId && !!e.likes?.includes(who.playerId), ...(revealed ? { playerId: e.playerId, likes: e.likes?.length ?? 0 } : {}) };
         })
       : [],
     viewing: turn?.viewing ?? null,

@@ -334,3 +334,29 @@ test("a judge who added photos but left does not lose the turn", () => {
   G.stopWaiting(g, on);
   expect([g.phase, G.currentTurn(g)!.judgeId, G.currentTurn(g)!.photoId]).toEqual(["prompting", ps[0]!.id, "a"]);
 });
+
+test("nobody ever gets the prompt of someone else, also not at the end", () => {
+  const { g, ps, on } = setup(["An", "Bo", "Cas"], 1);
+  const check = () => {
+    for (const p of [...ps, null]) {
+      const seen = JSON.stringify(G.viewFor(g, { playerId: p?.id ?? null, host: !p }, ctx(on)));
+      for (const other of ps) if (other !== p) expect(seen).not.toContain(`geheim van ${other.name}`);
+    }
+  };
+  while (g.phase !== "final") {
+    const t = G.currentTurn(g)!;
+    photo(g, t.judgeId);
+    for (const id of t.participants) {
+      const e = G.submitPrompt(g, id, `geheim van ${ps.find((p) => p.id === id)!.name}`)!;
+      check();
+      G.finishEntry(g, e.id, 1, { file: "x.jpg" });
+    }
+    check();
+    G.like(g, t.participants[0]!, t.entries[1]!.id, true);
+    G.pick(g, t.judgeId, t.order[0]!);
+    check();
+    G.next(g, on);
+  }
+  check();
+  expect(G.viewFor(g, { playerId: null, host: true }, ctx(on)).favourites.length).toBeGreaterThan(0);
+});
