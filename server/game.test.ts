@@ -2,6 +2,12 @@ import { expect, test } from "bun:test";
 import { ranking } from "../shared/types.ts";
 import * as G from "./game.ts";
 
+/** The judge had none ready and chooses one now. */
+const photo = (g: G.Game, id: string) => {
+  G.addPhoto(g.players.find((p) => p.id === id)!, crypto.randomUUID(), crypto.randomUUID());
+  G.playPhoto(g, id);
+};
+
 function setup(names = ["An", "Bo", "Cas", "Dirk"], rounds: number | null = 1) {
   const g = G.newGame("t");
   const on = new Set<string>();
@@ -14,7 +20,7 @@ const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], 
 
 function toJudging(g: G.Game) {
   const t = G.currentTurn(g)!;
-  G.setPhoto(g, t.judgeId, "p.jpg");
+  photo(g, t.judgeId);
   for (const id of t.participants) {
     const e = G.submitPrompt(g, id, "doe iets")!;
     G.finishEntry(g, e.id, 1, { file: "x.jpg" });
@@ -68,7 +74,7 @@ test("makers stay secret until the judge has chosen", () => {
 test("a second submit is ignored, but a failure allows a retry", () => {
   const { g } = setup();
   const t = G.currentTurn(g)!;
-  G.setPhoto(g, t.judgeId, "p.jpg");
+  photo(g, t.judgeId);
   const id = t.participants[0]!;
   const e = G.submitPrompt(g, id, "a")!;
   expect(G.submitPrompt(g, id, "b")).toBeNull();
@@ -93,7 +99,7 @@ test("removing players never blocks the game", () => {
   G.remove(g, t.judgeId, on);
   const t2 = G.currentTurn(g)!;
   expect(t2.n).toBe(2);
-  G.setPhoto(g, t2.judgeId, "p.jpg");
+  photo(g, t2.judgeId);
   const [a, b] = t2.participants as [string, string];
   G.finishEntry(g, G.submitPrompt(g, a, "x")!.id, 1, { file: "x.jpg" });
   G.remove(g, b, on);
@@ -182,7 +188,7 @@ test("people who stay away are called last, once, and never block the end", () =
     const t = G.currentTurn(g)!;
     judges.push(g.players.find((p) => p.id === t.judgeId)!.name);
     if (on.has(t.judgeId)) {
-      G.setPhoto(g, t.judgeId, "p.jpg");
+      photo(g, t.judgeId);
       for (const id of t.participants.filter((id) => on.has(id))) G.finishEntry(g, G.submitPrompt(g, id, "x")!.id, 1, { file: "x" });
       expect(g.phase).toBe("prompting");
       G.settle(g, on);
@@ -209,7 +215,7 @@ test("the likes decide when the judge leaves", () => {
 test("an image that is still being made is waited for, even if its player left", () => {
   const { g, on } = setup(["An", "Bo", "Cas"]);
   const t = G.currentTurn(g)!;
-  G.setPhoto(g, t.judgeId, "p.jpg");
+  photo(g, t.judgeId);
   const [a, b] = t.participants as [string, string];
   G.finishEntry(g, G.submitPrompt(g, a, "x")!.id, 1, { file: "x" });
   const e = G.submitPrompt(g, b, "y")!;
@@ -221,7 +227,7 @@ test("an image that is still being made is waited for, even if its player left",
 });
 
 test("ties share a rank", () => {
-  const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, voice: null, connected: true });
+  const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, voice: null, connected: true, photos: 0 });
   expect(ranking([p("a", 1), p("b", 3), p("c", 3), p("d", 0)]).map((r) => r.rank)).toEqual([1, 1, 3, 4]);
 });
 
@@ -260,7 +266,71 @@ test("a slow judge gets one more chance, after everyone else", () => {
 
 test("removing everyone but the judge ends the game", () => {
   const { g, ps, on } = setup();
-  G.setPhoto(g, ps[0]!.id, "p.jpg");
+  photo(g, ps[0]!.id);
   for (const p of ps.slice(1)) G.remove(g, p.id, on);
   expect(g.phase).toBe("final");
+});
+
+const give = (p: G.Player, ...ids: string[]) => ids.forEach((id) => G.addPhoto(p, id, id));
+
+test("turns start with a random photo of the judge, and none comes back", () => {
+  const g = G.newGame("t");
+  const on = new Set<string>();
+  const ps = ["An", "Bo"].map((n) => G.join(g, n, null, on));
+  ps.forEach((p, i) => { on.add(p.id); give(p, `${i}a`, `${i}b`, `${i}c`); });
+  G.start(g, 3, on);
+  const seen: string[] = [];
+  while (g.phase !== "final") {
+    expect(g.phase).toBe("prompting");
+    const t = G.currentTurn(g)!;
+    expect(t.photoId[0]).toBe(String(ps.findIndex((p) => p.id === t.judgeId)));
+    seen.push(t.photoId);
+    const e = G.submitPrompt(g, t.participants[0]!, "x")!;
+    G.finishEntry(g, e.id, 1, { file: "x.jpg" });
+    G.pick(g, t.judgeId, e.id);
+    G.next(g, on);
+    if ((g.phase as string) === "standings") G.next(g, on);
+  }
+  expect(seen.toSorted()).toEqual(["0a", "0b", "0c", "1a", "1b", "1c"]);
+});
+
+test("the same photo is refused, also after it was played, and unused ones move to the next game", () => {
+  const g = G.newGame("t");
+  const on = new Set<string>();
+  const [an, bo] = ["An", "Bo"].map((n) => G.join(g, n, null, on)) as [G.Player, G.Player];
+  on.add(an.id).add(bo.id);
+  give(an, "1");
+  expect(G.addPhoto(an, "2", "1")).toBeNull();
+  expect(G.addPhoto(bo, "2", "1")).not.toBeNull();
+  G.start(g, 1, on);
+  expect(G.addPhoto(an, "3", "1")).toBeNull();
+  expect(G.removePhoto(an, "1")).toBe(false);
+  give(an, "4");
+  const again = G.newGame("u", g);
+  expect(again.players.map((p) => G.unused(p).map((x) => x.id))).toEqual([["4"], ["2"]]);
+  expect(G.addPhoto(again.players[0]!, "5", "1")).toBeNull();
+});
+
+test("phones hear how many photos they need, and only see their own", () => {
+  const g = G.newGame("t");
+  const on = new Set<string>();
+  const [an, bo] = ["An", "Bo"].map((n) => G.join(g, n, null, on)) as [G.Player, G.Player];
+  on.add(an.id).add(bo.id);
+  const see = (p: G.Player) => G.viewFor(g, { playerId: p.id, host: false }, ctx(on));
+  G.setRounds(g, 3);
+  give(an, "geheim");
+  expect([see(an).photosWanted, see(an).photos.length, see(bo).photos.length]).toEqual([3, 1, 0]);
+  expect(JSON.stringify(see(bo))).not.toContain("geheim");
+  G.start(g, 3, on);
+  expect([see(an).photosWanted, see(bo).photosWanted]).toEqual([2, 3]);
+  g.rounds = null;
+  expect(see(an).photosWanted).toBe(1);
+});
+
+test("a judge who added photos but left does not lose the turn", () => {
+  const { g, ps, on } = setup();
+  expect(g.phase).toBe("photo");
+  give(ps[0]!, "a");
+  G.stopWaiting(g, on);
+  expect([g.phase, G.currentTurn(g)!.judgeId, G.currentTurn(g)!.photoId]).toEqual(["prompting", ps[0]!.id, "a"]);
 });

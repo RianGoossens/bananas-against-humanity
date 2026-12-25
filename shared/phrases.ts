@@ -3,6 +3,8 @@ export const PHRASES = {
   welcome: "Welkom,",
   start: "We gaan beginnen!",
   judge: "jij bent de jury! Kies een foto.",
+  /** When the photo comes from their collection. */
+  isJudge: "jij bent de jury!",
   think: "Verzin iets geks!",
   waiting: "We wachten op jou,",
   failed: "Oeps, dat lukte niet. Probeer het nog eens,",

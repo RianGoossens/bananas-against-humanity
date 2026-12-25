@@ -286,3 +286,15 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .phone .stack:has(.continue) .photo { max-height: 36dvh; }
 /* Always scannable, also when someone draws over it. */
 .qr { position: relative; z-index: 42; }
+
+/* ---------- photo collection ---------- */
+.collection { display: flex; flex-direction: column; gap: .7rem; padding: 1rem; border-radius: 1rem; background: #ffffff14; }
+.collection h3, .collection .hint { text-align: center; }
+.phone .stack .collection .primary { font-size: 1.3rem; padding: .8em; }
+.thumbs { display: flex; gap: .6rem; overflow-x: auto; }
+.thumbs li { position: relative; flex: none; }
+.thumbs img { width: 6rem; height: 6rem; object-fit: cover; border-radius: .7rem; background: #ffffff1f; }
+.thumbs button { position: absolute; top: 0; right: 0; width: 2.5rem; height: 2.5rem; font-size: 1.5rem; line-height: 1; border-radius: 0 .7rem 0 .7rem; background: #000a; color: #fff; }
+.crowd small { opacity: .75; font-size: .75em; white-space: nowrap; } .crowd small.enough { color: var(--banana); opacity: 1; }
+.short { font-size: 1.2em; } .short b { color: var(--banana); }
+.owner { display: flex; align-items: center; gap: .6em; font-size: 1.3em; }

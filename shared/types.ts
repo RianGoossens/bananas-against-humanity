@@ -12,6 +12,8 @@ export interface PlayerView {
   voice: string | null;
   score: number;
   connected: boolean;
+  /** How many photos they still have ready for their turns as judge. */
+  photos: number;
 }
 
 export type AccountView = Pick<PlayerView, "id" | "name" | "avatar">;
@@ -55,6 +57,10 @@ export interface View {
   judgeId: string | null;
   players: PlayerView[];
   photo: string | null;
+  /** Your own photos that have not been played yet. */
+  photos: { id: string; url: string }[];
+  /** How many of those you need: your turns as judge that are left. Infinite game: one. */
+  photosWanted: number;
   progress: { playerId: string; status: EntryStatus | "writing" }[];
   mine: { id: string; status: EntryStatus; prompt: string; url: string | null; error: string | null } | null;
   entries: EntryView[];
@@ -96,6 +102,9 @@ export type ClientMessage =
   | { t: "hello"; token: string | null; host: boolean }
   | { t: "join"; name: string; token: string | null }
   | { t: "rejoin"; id: string }
+  /** The judge had no photos ready, and now does. */
+  | { t: "play"; turn: number }
+  | { t: "removePhoto"; id: string }
   | { t: "prompt"; text: string; turn: number }
   | { t: "view"; id: string | null }
   | { t: "pick"; id: string }
@@ -105,6 +114,8 @@ export type ClientMessage =
   | { t: "chat"; text: string }
   | { t: "vote"; kind: VoteKind; turn: number; phase: Phase }
   | { t: "next"; turn: number; phase: Phase }
+  /** Shown on the phones before the start, so everyone knows how many photos to choose. */
+  | { t: "rounds"; rounds: number | null }
   | { t: "start"; rounds: number | null }
   | { t: "skip"; turn: number }
   | { t: "force"; turn: number }

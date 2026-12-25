@@ -13,6 +13,9 @@ const BUSY_MS = 180_000;
 export const toWebJpeg = (bytes: Uint8Array) =>
   sharp(bytes).rotate().resize(1920, 1920, { fit: "inside", withoutEnlargement: true }).flatten({ background: "#fff" }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
 
+/** For the overview of someone's own photos: phones choke on dozens of full ones. */
+export const toThumb = (bytes: Uint8Array) => sharp(bytes).resize(320, 320, { fit: "cover" }).jpeg({ quality: 75 }).toBuffer();
+
 interface Try { startedAt: string; ms: number; status: number | null; error?: unknown; cost?: number }
 export interface EditResult {
   model: string;

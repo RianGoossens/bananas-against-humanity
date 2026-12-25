@@ -4,26 +4,26 @@ const OPEN = "bananas-camera-open";
 const BROKEN = "bananas-camera-broken";
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
-const write = (key: string, on: boolean) => {
-  try { if (on) localStorage.setItem(key, "1"); else localStorage.removeItem(key); } catch {}
+const write = (key: string, value: string | null) => {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch {}
 };
 
-let lost = read(OPEN) === "1";
-if (lost) write(BROKEN, true);
-write(OPEN, false);
+let lost = read(OPEN);
+if (lost) write(BROKEN, "1");
+write(OPEN, null);
 
 /** Remembered, so the player does not run into it again next turn. */
-export const cameraBroken = read(BROKEN) === "1" || lost;
+export const cameraBroken = read(BROKEN) === "1" || !!lost;
 
-/** True once, when the page was closed under the camera just now: go back to where the player was. */
-export function takeCameraLost() {
-  const was = lost;
-  lost = false;
+/** True once, when the page was closed during a selfie just now: go back to the form with the name. */
+export function takeSelfieLost() {
+  const was = lost === "user";
+  lost = null;
   return was;
 }
 
-export const cameraOpened = () => write(OPEN, true);
-export const cameraClosed = () => write(OPEN, false);
+export const cameraOpened = (side: "user" | "environment") => write(OPEN, side);
+export const cameraClosed = () => write(OPEN, null);
 
 // Coming back to a living page, or leaving it on purpose, means that nothing went wrong.
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") cameraClosed(); });
