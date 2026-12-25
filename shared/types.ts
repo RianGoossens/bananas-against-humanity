@@ -18,10 +18,10 @@ export interface PlayerView {
 
 export type AccountView = Pick<PlayerView, "id" | "name" | "avatar">;
 
+/** Prompts are never sent to others, also not at the end: they give away who made something. */
 export interface EntryView {
   id: string;
   url: string;
-  prompt: string;
   /** Whether this client liked it. */
   liked: boolean;
   /** Maker and like count: only present once the judge has chosen. */
@@ -40,9 +40,14 @@ export interface VoteView {
 export interface Highlight {
   photo: string;
   url: string;
-  prompt: string;
+  playerId: string;
+}
+
+/** Who got the most likes in the whole game, with their most liked photos, best first. */
+export interface AudienceWinner {
   playerId: string;
   likes: number;
+  photos: { url: string; likes: number }[];
 }
 
 /** Everything one client may see. Built per client by the server. */
@@ -68,8 +73,8 @@ export interface View {
   viewing: string | null;
   winner: string | null;
   highlights: Highlight[];
-  /** Most liked of the whole game, several when tied. Only at the end. */
-  favourites: Highlight[];
+  /** Winner of the audience prize, several when tied. Only at the end. */
+  audience: AudienceWinner[];
   /** Open votes. For a phone: only those it may take part in. */
   votes: Record<VoteKind, VoteView | null>;
   /** Who the game is waiting for. */

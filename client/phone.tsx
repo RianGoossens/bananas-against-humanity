@@ -313,7 +313,7 @@ function Gallery({ entries, view, onSlide, footer }: { entries: EntryView[]; vie
   return (
     <div className="gallery">
       <div className="track" ref={track} onScroll={onScroll}>
-        {entries.map((e) => <div className="slide" key={e.id}><Img src={e.url} alt={e.prompt} /></div>)}
+        {entries.map((e) => <div className="slide" key={e.id}><Img src={e.url} alt="Een resultaat" /></div>)}
       </div>
       {original && <Img className="original" src={view.photo!} alt="De originele foto" />}
       <button className="button small compare" onClick={() => setOriginal(!original)}>{original ? "Terug" : "Origineel"}</button>
@@ -323,7 +323,6 @@ function Gallery({ entries, view, onSlide, footer }: { entries: EntryView[]; vie
           <span>{index + 1} van {entries.length}</span>
           <button aria-label="Volgende" disabled={index === entries.length - 1} onClick={() => go(index + 1)}>›</button>
         </div>
-        <p className="quote">“{entry.prompt}”</p>
         {footer(entry)}
       </div>
     </div>
@@ -381,14 +380,13 @@ function Result({ game, view }: { game: GameClient; view: View }) {
     <div className="stack">
       {won && <Celebrate />}
       <h2>{won ? "Jij wint! 🏆" : `${nameOf(view, winner.playerId)} wint! 🏆`}</h2>
-      <Img className="photo" src={winner.url} alt={winner.prompt} />
-      <p className="quote">“{winner.prompt}”</p>
+      <Img className="photo" src={winner.url} alt="De winnende foto" />
       <Like game={game} view={view} entry={winner} />
       {others.length > 0 && <h3>De andere foto's</h3>}
       {others.map((e) => (
         <figure key={e.id}>
-          <Img className="photo" src={e.url} alt={e.prompt} />
-          <figcaption>“{e.prompt}” <b>{nameOf(view, e.playerId)}</b></figcaption>
+          <Img className="photo" src={e.url} alt="" />
+          <figcaption><b>{nameOf(view, e.playerId)}</b></figcaption>
           <Like game={game} view={view} entry={e} />
         </figure>
       ))}
@@ -436,18 +434,18 @@ function Final({ view }: { view: View }) {
       {scored && mine?.rank === 1 && <Celebrate />}
       <h2>{!scored ? "Niemand heeft punten" : mine?.rank === 1 ? "Jij hebt gewonnen!" : `Je bent ${mine?.rank}e geworden`}</h2>
       <Ranking view={view} />
-      {view.favourites.length > 0 && <h3>❤️ Publieksprijs</h3>}
-      {view.favourites.map((h) => (
-        <figure key={h.url}>
-          <img className="photo" src={h.url} alt={h.prompt} />
-          <figcaption>“{h.prompt}” <b>{nameOf(view, h.playerId)}</b> ❤️ {h.likes}</figcaption>
+      {view.audience.length > 0 && <h3>❤️ Publieksprijs</h3>}
+      {view.audience.map((w) => (
+        <figure key={w.playerId}>
+          <figcaption><b>{nameOf(view, w.playerId)}</b> ❤️ {w.likes}</figcaption>
+          {w.photos.map((p) => <img key={p.url} className="photo" src={p.url} alt="" />)}
         </figure>
       ))}
       {view.highlights.length > 0 && <h3>De winnende foto's</h3>}
       {view.highlights.map((h) => (
         <figure key={h.url}>
-          <img className="photo" src={h.url} alt={h.prompt} loading="lazy" />
-          <figcaption>“{h.prompt}” <b>{nameOf(view, h.playerId)}</b></figcaption>
+          <img className="photo" src={h.url} alt="" loading="lazy" />
+          <figcaption><b>{nameOf(view, h.playerId)}</b></figcaption>
         </figure>
       ))}
     </div>

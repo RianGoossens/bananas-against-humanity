@@ -115,8 +115,8 @@ function announceFinal(v: View) {
   if (second.length && second.length <= 3) announcer.say([phrase("second"), ...joined(second)], 4.3);
   if (first.length > 3) announcer.say([phrase("tie")], 8.6);
   else if (first.length) announcer.say([...joined(first), phrase(first.length > 1 ? "wonTogether" : "won")], 8.6);
-  const makers = [...new Set(v.favourites.map((h) => h.playerId))];
-  if (makers.length && makers.length <= 3) announcer.say([phrase("audience"), ...joined(makers.map((id) => voiceOf(v, id)))], PRIZE_AT + 0.9);
+  const loved = v.audience.map((w) => voiceOf(v, w.playerId));
+  if (loved.length && loved.length <= 3) announcer.say([phrase("audience"), ...joined(loved)], PRIZE_AT + 0.9);
 }
 
 /** Says what just happened. Starts a little after the sound effect. */
@@ -178,7 +178,7 @@ function react(old: View, now: View) {
     else if (now.phase === "judging") play.reveal();
     else if (now.phase === "result") play.winner();
     else if (now.phase === "standings") play.standings();
-    else if (now.phase === "final") play.final(now.favourites.length > 0);
+    else if (now.phase === "final") play.final(now.audience.length > 0);
     return;
   }
   for (const p of now.progress) {
