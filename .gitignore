@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+# Family photos, prompts and results: never commit
+data/
+*.log
+.DS_Store
