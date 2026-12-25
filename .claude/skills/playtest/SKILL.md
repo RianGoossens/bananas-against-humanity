@@ -13,7 +13,7 @@ Start the server with `MOCK_IMAGES=1` and `DATA_DIR` set to a temporary folder. 
 
 1. Players join with and without a profile picture; the big screen updates live.
 2. Play one full round: every player is the judge exactly once.
-3. Everyone sees all results with prompts, and the gallery works on phone and big screen.
+3. Everyone sees all results without prompts (the mock stamps them on the image, real ones do not), and the gallery works on phone and big screen.
 4. The points match the judges' choices, and the podium shows the right order with the rest beneath.
 5. Infinite mode continues until the host stops it.
 

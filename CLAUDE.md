@@ -14,16 +14,17 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
    - `photo`: only when the judge has no photos left. They choose one or more, or use the camera; one is played and the rest is kept.
    - Photos can be added while waiting, from the gallery or with the camera: always in an infinite game, otherwise only when someone has too few. Unused ones move to the next game with "Nog een keer!".
    - `prompting`: everyone else sees it and writes a prompt saying what to change. Generation starts as soon as a player submits.
-   - `judging`: once everyone is done, the big screen and all phones show every result with its prompt, in a fullscreen swipeable gallery. The judge picks one favourite on their phone.
+   - `judging`: once everyone is done, the big screen and all phones show every result in a fullscreen swipeable gallery. The judge picks one favourite on their phone.
    - `result`: the winner is revealed and gets 1 point.
    - The big screen starts with the first result fullscreen and follows the judge, so every result gets the whole screen.
    - From judging until the next turn, everyone but the judge can like results, but not their own. Makers and like counts stay hidden until the judge has chosen.
    - Waiting players (lobby, `photo`, `prompting`) can play on the big screen: emoji buttons, a drawing pad with their profile picture as the cursor, and a chat (`client/toys.tsx`). The server only passes this on to the big screens, with a limit per phone. Drawings and emoji are never stored; chat is.
    - A chat message pops up on the big screen with the sender's profile picture and is read aloud by a random Flemish voice (`CHAT_VOICES` in `server/voice.ts`). The clip is made when the big screen with sound asks for it, about 2 s, and never holds up the announcer.
 4. **Standings.** After every full round except the last: `standings` shows the scores so far on the laptop and phones.
-5. **End.** After the last round, or when the host presses stop: a fancy top 3 podium, everyone else listed beneath it. Then the most liked image gets the "Publieksprijs": honour only, no points; ties share it.
+5. **End.** After the last round, or when the host presses stop: a fancy top 3 podium, everyone else listed beneath it. Then the player with the most likes over the whole game gets the "Publieksprijs", shown with their three most liked photos: honour only, no points; ties share it.
 
 Defaults chosen by Claude, not specified by the user (easy to change):
+- Asked for by the user: prompts are private. Only the writer sees their own, while waiting; nobody else gets them, also not after the choice or at the end. The server does not send them. They stay in `data/`.
 - One prompt per turn, no rerolls. A failed or refused generation lets the player try again.
 - Results are anonymous and shuffled until the judge has chosen.
 - Ties share a rank.
@@ -52,7 +53,7 @@ Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `serve
 ## Architecture rules
 
 - **The server owns all game state.** Clients send intents and render the state they receive. Keep the game logic a pure state machine, separate from sockets and disk, so it can be unit tested.
-- **Never send secrets to clients**: not the API key, nor who made which result before the judge has chosen.
+- **Never send secrets to clients**: not the API key, nor who made which result before the judge has chosen, nor ever the prompts of others.
 - **Reconnecting must work.** Phones lock, switch apps and drop Wi-Fi constantly. Keep a player token in `localStorage`; on reconnect send the full current state. A server restart should restore the game from disk.
 - **Only the laptop is the host**: host actions need a loopback connection to `localhost`. Other devices opening `/` go to `/speel`.
 - **Validate that the sender may do the action**: only the judge picks, only in the right phase.

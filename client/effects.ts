@@ -29,7 +29,7 @@ export function useEffects(view: View | null) {
 
   const phase = view?.phase;
   const key = view && `${view.gameId}/${view.turn}/${view.phase}`;
-  const prize = !!view?.favourites.length;
+  const prize = !!view?.audience.length;
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const at = (seconds: number, run: () => void) => timers.push(setTimeout(run, seconds * 1000));
