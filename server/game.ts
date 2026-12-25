@@ -1,5 +1,5 @@
 // Pure game rules: no sockets, disk or network in here.
-import { MIN_PLAYERS, type AccountView, type EntryStatus, type Highlight, type Phase, type View } from "../shared/types.ts";
+import { MIN_PLAYERS, type AccountView, type EntryStatus, type Phase, type View } from "../shared/types.ts";
 
 export const MAX_NAME = 40;
 /** Only guards against accidental huge pastes. */
@@ -376,6 +376,24 @@ export function imageFile(g: Game, kind: string, id: string): string | null {
   return null;
 }
 
+const PRIZE_PHOTOS = 3;
+
+/** The most likes over the whole game, all photos added up. Skipped turns count too: their results were shown and liked. */
+function audienceWinners(g: Game) {
+  const makers = new Map<string, { playerId: string; likes: number; photos: { id: string; likes: number }[] }>();
+  for (const { id, playerId, likes } of g.turns.flatMap((t) => t.entries)) {
+    if (!likes?.length) continue;
+    const maker = makers.get(playerId) ?? { playerId, likes: 0, photos: [] };
+    maker.likes += likes.length;
+    maker.photos.push({ id, likes: likes.length });
+    makers.set(playerId, maker);
+  }
+  const most = Math.max(0, ...[...makers.values()].map((m) => m.likes));
+  return [...makers.values()]
+    .filter((m) => m.likes === most)
+    .map((m) => ({ ...m, photos: m.photos.sort((a, b) => b.likes - a.likes).slice(0, PRIZE_PHOTOS) }));
+}
+
 export function viewFor(
   g: Game,
   who: { playerId: string | null; host: boolean },
@@ -387,14 +405,9 @@ export function viewFor(
   const showEntries = !!turn && (g.phase === "judging" || g.phase === "result");
   const me = active(g).find((p) => p.id === who.playerId);
   const mine = turn && who.playerId ? turn.entries.find((e) => e.playerId === who.playerId) : undefined;
-  // Someone who left can still have won a turn, so keep them for the name lookup.
-  const highlight = (t: Turn, e: Entry): Highlight =>
-    ({ photo: `/img/photo/${t.photoId}`, url: entryUrl(e.id), playerId: e.playerId, likes: e.likes?.length ?? 0 });
-  // Skipped turns count too: their results were shown and liked.
-  const liked = g.phase === "final" ? g.turns.flatMap((t) => t.entries.filter((e) => e.likes?.length).map((e) => highlight(t, e))) : [];
-  const mostLikes = Math.max(0, ...liked.map((h) => h.likes));
-  const favourites = liked.filter((h) => h.likes === mostLikes);
-  const listed = g.players.filter((p) => !p.removed || (revealed && (p.score > 0 || favourites.some((h) => h.playerId === p.id))));
+  // Someone who left can still have won a turn or the audience prize, so keep them for the name lookup.
+  const audience = g.phase === "final" ? audienceWinners(g).map((w) => ({ ...w, photos: w.photos.map(({ id, likes }) => ({ url: entryUrl(id), likes })) })) : [];
+  const listed = g.players.filter((p) => !p.removed || (revealed && (p.score > 0 || audience.some((w) => w.playerId === p.id))));
   return {
     gameId: g.id,
     meId: who.playerId,
@@ -431,10 +444,10 @@ export function viewFor(
     highlights: g.phase === "final"
       ? g.turns.flatMap((t) => {
           const e = t.entries.find((e) => e.id === t.winner);
-          return e ? [highlight(t, e)] : [];
+          return e ? [{ photo: `/img/photo/${t.photoId}`, url: entryUrl(e.id), playerId: e.playerId }] : [];
         })
       : [],
-    favourites,
+    audience,
     votes: ctx.votes,
     waitingFor: waitingFor(g, ctx.present),
     warning: who.host ? ctx.warning : null,

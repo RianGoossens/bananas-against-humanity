@@ -267,7 +267,7 @@ function Final({ view, send }: { view: View; send: Send }) {
   const onPodium = list.filter((r) => r.rank <= 3 && r.player.score > 0);
   const rest = list.filter((r) => !onPodium.includes(r));
   const [prize, setPrize] = useState(false);
-  const hasPrize = view.favourites.length > 0;
+  const hasPrize = view.audience.length > 0;
   useEffect(() => {
     if (!hasPrize) return;
     const timers = [setTimeout(() => setPrize(true), PRIZE_AT * 1000), setTimeout(() => setPrize(false), (PRIZE_AT + 14) * 1000)];
@@ -307,10 +307,12 @@ function Final({ view, send }: { view: View; send: Send }) {
         <div className="prize" onClick={() => setPrize(false)}>
           <h1>❤️ Publieksprijs</h1>
           <div className="prize-photos">
-            {view.favourites.map((h) => (
-              <figure key={h.url}>
-                <img src={h.url} alt="" />
-                <figcaption><Avatar player={playerOf(view, h.playerId)} /><b>{nameOf(view, h.playerId)}</b><em>❤️ {h.likes}</em></figcaption>
+            {view.audience.map((w) => (
+              <figure key={w.playerId}>
+                <div className={view.audience.length > 1 ? "stacked" : ""}>
+                  {w.photos.map((p) => <span key={p.url} className="liked"><img src={p.url} alt="" /><em className="hearts">❤️ {p.likes}</em></span>)}
+                </div>
+                <figcaption><Avatar player={playerOf(view, w.playerId)} /><b>{nameOf(view, w.playerId)}</b><em>❤️ {w.likes}</em></figcaption>
               </figure>
             ))}
           </div>
