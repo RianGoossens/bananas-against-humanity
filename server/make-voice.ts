@@ -9,7 +9,7 @@ await Promise.all(
     for (const [key, text] of Object.entries(PHRASES)) {
       const file = join(ASSETS, voice, `${key}.${VOICES[voice].ext}`);
       if (existsSync(file) && process.env.FORCE !== "1") continue;
-      await speak(voice, text, file);
+      await speak(VOICES[voice], text, file);
       console.log(voice, key);
     }
   }),

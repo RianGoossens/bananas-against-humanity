@@ -250,6 +250,8 @@ function beginJudging(g: Game, turn: Turn) {
     [ids[i], ids[j]] = [ids[j]!, ids[i]!];
   }
   turn.order = ids;
+  // Straight to the first one, so every result gets the whole screen.
+  turn.viewing = ids[0] ?? null;
   g.phase = "judging";
 }
 
@@ -273,10 +275,10 @@ export function pick(g: Game, playerId: string, entryId: string) {
   award(g, turn, turn.entries.find((e) => e.id === entryId)!);
 }
 
-/** Everyone but the judge may like results while the judge decides, except their own. */
+/** Everyone but the judge may like results until the next turn, except their own. */
 export function like(g: Game, playerId: string, entryId: string, on: boolean) {
   const turn = currentTurn(g);
-  if (!turn || g.phase !== "judging") return false; // the judge was faster
+  if (!turn || (g.phase !== "judging" && g.phase !== "result")) return false;
   const entry = turn.order.includes(entryId) ? turn.entries.find((e) => e.id === entryId) : undefined;
   if (!entry || entry.playerId === playerId || turn.judgeId === playerId) return false;
   const others = (entry.likes ?? []).filter((id) => id !== playerId);

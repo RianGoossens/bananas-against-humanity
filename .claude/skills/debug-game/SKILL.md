@@ -14,6 +14,7 @@ data/voice/<voice>/            spoken names
 data/games/<YYYY-MM-DD_HHmmss>-<id>/
   game.json        latest full state, used to restore after a restart
   events.jsonl     append-only log, one JSON object per line
+  chat/<chatId>.wav              chat message as read aloud; the text is in events.jsonl
   avatars/<playerId>-<version>-original.<ext>   untouched profile picture
   turns/<001>/
     original.<ext>              untouched file from the phone

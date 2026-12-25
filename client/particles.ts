@@ -5,6 +5,8 @@ interface Particle {
   angle: number; spin: number; size: number;
   age: number; life: number;
   look: { color: string; round?: boolean } | { emoji: string };
+  /** Part of a drawn line. */
+  line?: boolean;
 }
 
 const MAX = 700;
@@ -20,6 +22,7 @@ const density = Math.min(2, devicePixelRatio || 1);
 
 let particles: Particle[] = [];
 let canvas: HTMLCanvasElement | null = null;
+let lineDots = 0;
 let running = false;
 let before = 0;
 
@@ -58,6 +61,7 @@ function frame(now: number) {
   g.setTransform(density, 0, 0, density, 0, 0);
   g.clearRect(0, 0, innerWidth, innerHeight);
   particles = particles.filter((p) => (p.age += dt) < p.life && p.y < innerHeight + 80);
+  lineDots = particles.filter((p) => p.line).length;
   for (const p of particles) {
     const slow = Math.exp(-p.drag * dt);
     p.vx *= slow;
@@ -88,14 +92,46 @@ function frame(now: number) {
 }
 
 function add(p: Partial<Particle> & Pick<Particle, "x" | "y" | "look">) {
-  if (calm || particles.length >= MAX) return;
-  particles.push({ vx: 0, vy: 0, gravity: 0, drag: 0, sway: 0, angle: rand(0, 6), spin: rand(-5, 5), size: 14, age: 0, life: 2, ...p });
+  // Lines stay in place and have their own limit, so drawing never uses up the confetti.
+  if (p.line) lineDots++;
+  else if (calm || particles.length - lineDots >= MAX) return;
+  const particle: Particle = { vx: 0, vy: 0, gravity: 0, drag: 0, sway: 0, angle: rand(0, 6), spin: rand(-5, 5), size: 14, age: 0, life: 2, ...p };
+  particles.push(particle);
   canvas ??= layer(40);
   if (!running) {
     running = true;
     before = performance.now();
     requestAnimationFrame(frame);
   }
+  return particle;
+}
+
+const LINE_DOTS = 300;
+const lines = new Map<string, { x: number; y: number; dots: Particle[] }>();
+const fade = (p: Particle) => { p.life = Math.min(p.life, p.age + rand(0.4, 1.4)); };
+
+/** Draws the line of this owner on to a point. It stays until fadeTrail, but the oldest part of a long line goes. */
+export function trail(owner: string, x: number, y: number, color: string) {
+  const u = unit();
+  let line = lines.get(owner);
+  const steps = line ? Math.floor(Math.hypot(x - line.x, y - line.y) / (10 * u)) : 1;
+  if (!steps) return;
+  if (!line) lines.set(owner, (line = { x, y, dots: [] }));
+  for (let i = 1; i <= steps; i++) {
+    const dot = add({
+      line: true, life: 8, size: rand(9, 20) * u, vx: rand(-6, 6) * u, vy: rand(-6, 6) * u,
+      x: line.x + ((x - line.x) * i) / steps + rand(-3, 3) * u, y: line.y + ((y - line.y) * i) / steps + rand(-3, 3) * u,
+      look: Math.random() < 0.05 ? { emoji: "✨" } : { color: Math.random() < 0.25 ? "#fff6dc" : color, round: true },
+    });
+    if (dot) line.dots.push(dot);
+  }
+  Object.assign(line, { x, y });
+  line.dots.splice(0, Math.max(0, line.dots.length - LINE_DOTS)).forEach(fade);
+}
+
+export function fadeTrail(owner: string) {
+  lines.get(owner)?.dots.forEach(fade);
+  lines.delete(owner);
 }
 
 /** Emoji flying out of a point or element. */
@@ -125,9 +161,9 @@ export function cannons(count = 110) {
     }
 }
 
-export function firework() {
+export function firework(at?: { x: number; y: number }) {
   const u = unit();
-  const x = rand(0.12, 0.88) * innerWidth, y = rand(0.12, 0.45) * innerHeight;
+  const x = at?.x ?? rand(0.12, 0.88) * innerWidth, y = at?.y ?? rand(0.12, 0.45) * innerHeight;
   const color = pick(PARTY);
   for (let i = 0; i < 48; i++) {
     const a = (i / 48) * Math.PI * 2, v = (i % 2 ? 420 : 250) * u * rand(0.9, 1.1);

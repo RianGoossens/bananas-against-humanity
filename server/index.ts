@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
-import type { ClientMessage, ServerMessage } from "../shared/types.ts";
+import { CHAT_EVERY, CHAT_LENGTH, FUN, TOY_PHASES, type ClientMessage, type Point, type ServerMessage, type ToyMessage } from "../shared/types.ts";
 import screenPage from "../client/index.html";
 import phonePage from "../client/speel.html";
 import { accounts, avatarPath, remember } from "./accounts.ts";
@@ -10,7 +10,7 @@ import * as G from "./game.ts";
 import { Flow } from "./flow.ts";
 import { editImage, MOCK, toWebJpeg } from "./images.ts";
 import { loadLatest, DATA, logEvent, newGameId, pathOf, saveFile, saveGame } from "./store.ts";
-import { ensureName, hasPhrases, nameClip, phraseFile, VOICE } from "./voice.ts";
+import { canSay, ensureName, hasPhrases, nameClip, phraseFile, sayChat, VOICE } from "./voice.ts";
 
 const PORT = Number(process.env.PORT || 3000);
 const MAX_UPLOAD = 256 * 1024 * 1024; // originals from modern phones can be large
@@ -20,7 +20,7 @@ if (!MOCK && !process.env.OPENROUTER_API_KEY) {
   process.exit(1);
 }
 
-interface SocketData { playerId: string | null; knownId: string | null; host: boolean; mayHost: boolean; ready: boolean }
+interface SocketData { playerId: string | null; knownId: string | null; host: boolean; mayHost: boolean; ready: boolean; toys: { left: number; at: number }; chatAt: number }
 type Socket = ServerWebSocket<SocketData>;
 
 const sockets = new Set<Socket>();
@@ -153,7 +153,39 @@ setInterval(() => {
 
 // ---------- actions in ----------
 
-const HOST_ACTIONS = new Set(["next", "start", "skip", "force", "stop", "remove", "newGame"]);
+const TOYS_PER_SECOND = 30;
+
+/** Passes play from waiting phones to the big screens: not stored, and limited so nobody floods the party. */
+function toy(ws: Socket, cost: number, m: ToyMessage) {
+  if (!TOY_PHASES.includes(game.phase)) return;
+  const { toys } = ws.data;
+  const now = Date.now();
+  toys.left = Math.min(TOYS_PER_SECOND, toys.left + ((now - toys.at) / 1000) * TOYS_PER_SECOND);
+  toys.at = now;
+  if (toys.left < cost) return;
+  toys.left -= cost;
+  for (const s of sockets) if (s.data.host) send(s, m);
+}
+
+/** Chat messages that can be read aloud. The clip is made when a big screen with sound asks for it. */
+const chats = new Map<string, { gameId: string; text: string; clip?: Promise<string | null> }>();
+
+function chatClip(id: string) {
+  const chat = chats.get(id);
+  if (!chat) return null;
+  return (chat.clip ??= (async () => {
+    const file = pathOf(chat.gameId, `chat/${id}.wav`);
+    try {
+      await sayChat(chat.text, file);
+      return file;
+    } catch (e) {
+      logEvent(game, "voice_failed", { chatId: id, error: String(e) });
+      return null;
+    }
+  })());
+}
+
+const HOST_ACTIONS = new Set(["next", "start", "skip", "force", "stop", "remove", "newGame", "sound"]);
 
 function handle(ws: Socket, m: ClientMessage) {
   const me = ws.data.playerId;
@@ -165,6 +197,9 @@ function handle(ws: Socket, m: ClientMessage) {
   switch (m.t) {
     case "ping":
       return send(ws, { t: "pong" });
+    case "sound":
+      for (const s of sockets) if (s !== ws && s.data.host) send(s, { t: "mute" });
+      return;
     case "hello": {
       ws.data.host = m.host === true && ws.data.mayHost;
       ws.data.playerId = ws.data.host ? null : (G.byToken(game, m.token)?.id ?? null);
@@ -209,6 +244,28 @@ function handle(ws: Socket, m: ClientMessage) {
     case "like":
       if (me && G.like(game, me, m.id, m.on === true)) changed("like", { playerId: me, entryId: m.id, on: m.on === true });
       return;
+    case "fun":
+      if (me && FUN.includes(m.emoji)) toy(ws, 6, { t: "fun", playerId: me, emoji: m.emoji });
+      return;
+    case "draw": {
+      if (!me || !Array.isArray(m.points)) return;
+      const inside = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1;
+      const points = m.points.slice(0, 60).filter((p): p is Point => Array.isArray(p) && p.length === 2 && p.every(inside));
+      return toy(ws, 1, { t: "draw", playerId: me, points, end: m.end === true });
+    }
+    case "chat": {
+      const text = [...String(m.text ?? "").replace(/[\s\p{Cc}]+/gu, " ").trim()].slice(0, CHAT_LENGTH).join("");
+      const now = Date.now();
+      // A little slack: two messages can arrive closer together than they were sent.
+      if (!me || !text || !TOY_PHASES.includes(game.phase) || now - ws.data.chatAt < CHAT_EVERY - 500) return;
+      ws.data.chatAt = now;
+      const id = crypto.randomUUID();
+      const voice = canSay(text);
+      if (voice) chats.set(id, { gameId: game.id, text });
+      logEvent(game, "chat", { playerId: me, chatId: id, text });
+      for (const s of sockets) if (s.data.host) send(s, { t: "chat", playerId: me, id, text, voice: voice ? `/voice/chat/${id}` : null });
+      return;
+    }
     case "vote":
       if (!me || !["ready", "skip", "stop"].includes(m.kind)) return;
       flow.vote(game, m.kind, me);
@@ -279,7 +336,7 @@ const server = Bun.serve<SocketData>({
     "/ws": (req: Request, srv: Server<SocketData>) => {
       const origin = req.headers.get("origin");
       if (origin && new URL(origin).host !== req.headers.get("host")) return fail(403, "Verkeerde herkomst.");
-      const data: SocketData = { playerId: null, knownId: null, host: false, ready: false, mayHost: isLaptop(req, srv) };
+      const data: SocketData = { playerId: null, knownId: null, host: false, ready: false, mayHost: isLaptop(req, srv), toys: { left: 0, at: 0 }, chatAt: 0 };
       return srv.upgrade(req, { data }) ? undefined : fail(400, "WebSocket verwacht.");
     },
     "/api/avatar": {
@@ -322,7 +379,7 @@ const server = Bun.serve<SocketData>({
     "/voice/:kind/:id": async (req: Bun.BunRequest<"/voice/:kind/:id">) => {
       const { kind, id } = req.params;
       const player = game.players.find((p) => p.id === id);
-      const path = kind === "phrase" ? phraseFile(id) : player && nameClip(player.name);
+      const path = kind === "phrase" ? phraseFile(id) : kind === "chat" ? await chatClip(id) : player && nameClip(player.name);
       if (!path || !(await Bun.file(path).exists())) return fail(404, "Niet gevonden.");
       return new Response(Bun.file(path));
     },

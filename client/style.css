@@ -254,3 +254,35 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .prize { overflow: hidden; } .prize > * { position: relative; }
 .prize h1 { animation: beat 1s ease-in-out infinite; }
 .step-1 .avatar { box-shadow: 0 0 2.5em #ffd23f99; }
+
+/* ---------- playing while waiting ---------- */
+.toys { display: grid; gap: .7rem; }
+/* The shape of the big screen, so drawings are not stretched. */
+.pad { aspect-ratio: 16 / 9; display: grid; place-items: center; text-align: center; border: 3px dashed #fff6dc80; border-radius: 1rem; background: #ffffff14; font-weight: 800; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: crosshair; }
+.fun { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5rem; }
+.fun button { font-size: 1.7rem; line-height: 1; padding: .6rem 0; border-radius: .8rem; background: #ffffff1f; transition: transform .12s; }
+.fun button:active { transform: scale(.85); }
+.phone .stack:has(.toys) .photo { max-height: 32dvh; }
+.phone .stack:has(.toys) .loader { padding: 1rem; }
+.chat { display: flex; gap: .5rem; }
+.chat input { flex: 1; min-width: 0; font: inherit; font-weight: 600; font-size: 1.15rem; padding: .7rem 1rem; border: 0; border-radius: .8rem; background: var(--cream); color: var(--ink); }
+.chat button { font-size: 1.6rem; line-height: 1; padding: 0 1rem; border-radius: .8rem; background: var(--banana); }
+.chat button:disabled { opacity: .45; }
+.bubbles { position: fixed; z-index: 43; right: 2em; bottom: 2em; width: min(26em, 42vw); display: grid; gap: .8em; pointer-events: none; }
+/* Above the start button. */
+.phase-lobby .bubbles { bottom: 31vh; }
+.bubbles li { display: flex; align-items: end; justify-content: end; gap: .8em; animation: enter .45s cubic-bezier(.2, 1.2, .4, 1) both; }
+.bubbles .avatar { --s: 4em; order: 1; flex: none; box-shadow: 0 .2em 1em #0008; }
+.bubbles p { min-width: 0; overflow-wrap: anywhere; font-size: 1.4em; line-height: 1.25; font-weight: 800; padding: .6em .9em; border-radius: 1em 1em .2em 1em; background: var(--cream); color: var(--ink); box-shadow: 0 .2em 1em #0008; }
+.bubbles .speaking p { background: var(--banana); }
+.bubbles .speaking .avatar { animation: talk .35s ease-in-out infinite alternate; }
+@keyframes talk { from { transform: rotate(-6deg); } to { transform: rotate(6deg) scale(1.15); } }
+.cursor { position: fixed; left: 0; top: 0; z-index: 41; pointer-events: none; opacity: 0; transition: opacity .8s; }
+.cursor.on { opacity: 1; transition: opacity .15s, transform .07s linear; }
+.cursor .avatar { --s: 4em; margin: calc(var(--s) / -2); box-shadow: 0 .2em 1em #0008; }
+/* All photos can be liked, so the button to go on stays in view. */
+.continue { position: sticky; bottom: 0; z-index: 2; display: grid; gap: .7rem; padding: .8rem 0 calc(.8rem + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--pine-deep) 1.2rem); }
+.phone figcaption b { color: var(--banana); }
+.phone .stack:has(.continue) .photo { max-height: 36dvh; }
+/* Always scannable, also when someone draws over it. */
+.qr { position: relative; z-index: 42; }

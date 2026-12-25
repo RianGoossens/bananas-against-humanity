@@ -4,7 +4,7 @@ import type { View } from "../shared/types.ts";
 import { burst, cannons, firework, floatUp, snow } from "./particles.ts";
 import { PRIZE_AT } from "./sounds.ts";
 
-const avatarOf = (id: string | null | undefined) => (id ? document.querySelector(`[data-player="${id}"]`) : null);
+const avatarOf = (id: string | null | undefined) => (id ? document.querySelector(`[data-player="${id}"]:not(:is(.cursor, .bubbles) *)`) : null);
 
 export function useEffects(view: View | null) {
   const last = useRef<View | null>(null);

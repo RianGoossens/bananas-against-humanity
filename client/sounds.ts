@@ -1,7 +1,7 @@
 // Sound effects (synthesised) and the announcer (clips) for the big screen.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Phrase } from "../shared/phrases.ts";
-import { ranking, type View } from "../shared/types.ts";
+import { ranking, TOY_PHASES, type View } from "../shared/types.ts";
 import { Announcer } from "./announcer.ts";
 
 const ctx = new AudioContext();
@@ -186,12 +186,14 @@ function react(old: View, now: View) {
   if (now.viewing && now.viewing !== old.viewing) play.slide();
 }
 
-export function useSounds(view: View | null) {
+/** `mutes` goes up when another big screen takes over the sound. */
+export function useSounds(view: View | null, mutes: number) {
   const last = useRef<View | null>(null);
   const quietSince = useRef(Date.now());
   const [running, setRunning] = useState(ctx.state === "running");
   const [muted, setMuted] = useState(false);
   const on = running && !muted;
+  useEffect(() => { if (mutes) setMuted(true); }, [mutes]);
 
   // Browsers only allow sound after a click or key press.
   useEffect(() => {
@@ -233,5 +235,14 @@ export function useSounds(view: View | null) {
     // The click itself may just have unlocked the sound.
     if (ctx.state !== "running") { void ctx.resume(); setMuted(false); } else setMuted((m) => (running ? !m : false));
   }, [running]);
-  return { on, toggle };
+  const live = useRef(on);
+  live.current = on;
+  /** Reads a chat message, unless the results came up while its clip was being made. */
+  const read = useCallback(async (url: string) => {
+    const playing = () => live.current && !!last.current && TOY_PHASES.includes(last.current.phase);
+    const said = playing() && (await announcer.ready(url)) && playing() ? await announcer.say([url]) : null;
+    announcer.forget(url);
+    return said;
+  }, []);
+  return { on, toggle, read };
 }

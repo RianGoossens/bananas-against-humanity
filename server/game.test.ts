@@ -126,6 +126,7 @@ test("likes: not your own, not by the judge, once each, secret until the choice"
   const t = toJudging(g);
   const [a, b, c] = t.participants as [string, string, string];
   const of = (id: string) => t.entries.find((e) => e.playerId === id)!;
+  expect(t.viewing).toBe(t.order[0]!); // the first one gets the whole screen too
   expect(G.like(g, a, of(a).id, true)).toBe(false);
   expect(G.like(g, t.judgeId, of(a).id, true)).toBe(false);
   G.like(g, b, of(a).id, true);
@@ -141,8 +142,12 @@ test("likes: not your own, not by the judge, once each, secret until the choice"
     expect(v.favourites).toEqual([]);
   }
   G.pick(g, t.judgeId, of(b).id);
-  expect(G.like(g, b, of(c).id, true)).toBe(false);
+  // Still open after the choice, by the same rules, and it does not change the score.
+  expect(G.like(g, b, of(c).id, true)).toBe(true);
+  expect(G.like(g, b, of(b).id, true)).toBe(false);
+  expect(G.like(g, t.judgeId, of(c).id, true)).toBe(false);
   G.stop(g);
+  expect(G.like(g, a, of(c).id, true)).toBe(false);
   const v = G.viewFor(g, { playerId: null, host: true }, ctx(on));
   expect(v.favourites.map((h) => [h.playerId, h.likes])).toEqual([[a, 2]]);
   expect(v.players.find((p) => p.id === a)!.score).toBe(0);

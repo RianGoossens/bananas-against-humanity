@@ -4,15 +4,18 @@ import { MIN_PLAYERS, ranking, type ClientMessage, type View } from "../shared/t
 import { useEffects } from "./effects.ts";
 import { useGame } from "./net.ts";
 import { PRIZE_AT, useSounds } from "./sounds.ts";
+import { Doodles } from "./toys.tsx";
 import { Avatar, Loader, nameOf, playerOf, points, Progress, Ranking } from "./ui.tsx";
 
 type Send = (m: ClientMessage) => void;
 type Sound = ReturnType<typeof useSounds>;
 
 export function Screen() {
-  const { view, online, error, send } = useGame(true);
+  const { view, online, error, mutes, toys, send } = useGame(true);
   const [urlIndex, setUrlIndex] = useState(0);
-  const sound = useSounds(view);
+  const sound = useSounds(view, mutes);
+  // Two open tabs would both talk, so the last one with sound keeps it.
+  useEffect(() => { if (sound.on && online) send({ t: "sound" }); }, [sound.on, online, send]);
   useStayAwake();
   useEffects(view);
   if (!view) return <div className="screen"><Loader>Verbinden…</Loader></div>;
@@ -22,6 +25,7 @@ export function Screen() {
       {view.phase === "lobby"
         ? <Lobby view={view} send={send} sound={sound} url={url} onOtherUrl={() => setUrlIndex(urlIndex + 1)} />
         : <Game view={view} send={send} sound={sound} url={url} />}
+      <Doodles view={view} toys={toys} read={sound.read} />
       {view.warning && <div className="toast">{view.warning}</div>}
       {!online && <div className="toast">Verbinding met het spel kwijt. Draait het programma nog?</div>}
       {error && <div className="toast" role="alert">{error}</div>}
