@@ -2,6 +2,12 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { Flow } from "./flow.ts";
 import * as G from "./game.ts";
 
+/** The judge had none ready and chooses one now. */
+const photo = (g: G.Game, id: string) => {
+  G.addPhoto(g.players.find((p) => p.id === id)!, crypto.randomUUID(), crypto.randomUUID());
+  G.playPhoto(g, id);
+};
+
 const T0 = Date.parse("2026-12-24T18:00:00Z");
 const at = (seconds: number) => setSystemTime(new Date(T0 + seconds * 1000));
 afterEach(() => void setSystemTime());
@@ -24,7 +30,7 @@ function setup(rounds: number | null = 1) {
 }
 function submitAll(g: G.Game) {
   const t = G.currentTurn(g)!;
-  G.setPhoto(g, t.judgeId, "p.jpg");
+  photo(g, t.judgeId);
   for (const id of t.participants) G.finishEntry(g, G.submitPrompt(g, id, "x")!.id, 1, { file: "x.jpg" });
   return t;
 }
@@ -92,14 +98,14 @@ test("a locked phone does not cost someone their turn as judge", () => {
   set(...ps);
   at(300);
   expect(flow.step(g)).toBe(null);
-  G.setPhoto(g, dirk.id, "p.jpg");
+  photo(g, dirk.id);
   expect(g.phase).toBe("prompting");
 });
 
 test("when every image fails the judge can move on from their phone", () => {
   const { g, ps, flow } = setup();
   const t = G.currentTurn(g)!;
-  G.setPhoto(g, t.judgeId, "p.jpg");
+  photo(g, t.judgeId);
   flow.step(g);
   const fail = (id: string) => G.finishEntry(g, G.submitPrompt(g, id, "x")!.id, 1, { error: "nee" });
   fail(ps[1]!.id);

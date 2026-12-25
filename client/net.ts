@@ -100,18 +100,45 @@ export function useGame(host: boolean) {
 }
 export type GameClient = ReturnType<typeof useGame>;
 
-/** Sends the JPEG the game uses, then the untouched original in the background. */
-export async function uploadImage(path: "/api/photo" | "/api/avatar", blob: Blob, original: File) {
+/** Sends the JPEG the game uses, then the untouched original in the background. False when the server already had this photo. */
+export async function uploadImage(path: "/api/photos" | "/api/avatar", blob: Blob, original: File, tries = 1): Promise<boolean> {
   let res: Response;
   try {
     res = await fetch(path, { method: "POST", body: blob, headers: { "x-token": getToken() ?? "", "Content-Type": "image/jpeg" }, signal: AbortSignal.timeout?.(45_000) });
   } catch {
-    throw new Error("Versturen lukte niet. Probeer het nog eens.");
+    if (tries <= 1) throw new Error("Versturen lukte niet. Probeer het nog eens.");
+    await new Promise((r) => setTimeout(r, 2000));
+    await uploadImage(path, blob, original, tries - 1);
+    return true; // the first try may have arrived after all
   }
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(json?.error ?? "Versturen lukte niet. Probeer het nog eens.");
-  void sendOriginal(json.original, original);
+  if (!json.original) return false;
+  originals = originals.then(() => sendOriginal(json.original, original));
+  return true;
 }
+/** One at a time, so a pile of photos does not fill up the Wi-Fi. */
+let originals = Promise.resolve();
+
+/** Sends chosen photos one by one, also while the game moves on to another screen. */
+export function useUploads(onError: (msg: string) => void) {
+  const [left, setLeft] = useState(0);
+  const queue = useRef(Promise.resolve());
+  const add = useCallback((files: File[]) => {
+    setLeft((n) => n + files.length);
+    for (const file of files)
+      queue.current = queue.current.then(async () => {
+        try {
+          if (!(await uploadImage("/api/photos", await toJpeg(file, 2048), file, 3))) onError("Die foto had je al.");
+        } catch (e) {
+          onError((e as Error).message);
+        }
+        setLeft((n) => n - 1);
+      });
+  }, [onError]);
+  return { left, add };
+}
+export type Uploads = ReturnType<typeof useUploads>;
 
 async function sendOriginal(url: string, file: File) {
   const ext = file.name.split(".").pop() ?? "";

@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
 import { CHAT_EVERY, CHAT_LENGTH, FUN, TOY_PHASES, type ClientMessage, type Point, type ServerMessage, type ToyMessage } from "../shared/types.ts";
 import screenPage from "../client/index.html";
@@ -8,7 +8,7 @@ import phonePage from "../client/speel.html";
 import { accounts, avatarPath, remember } from "./accounts.ts";
 import * as G from "./game.ts";
 import { Flow } from "./flow.ts";
-import { editImage, MOCK, toWebJpeg } from "./images.ts";
+import { editImage, MOCK, toThumb, toWebJpeg } from "./images.ts";
 import { loadLatest, DATA, logEvent, newGameId, pathOf, saveFile, saveGame } from "./store.ts";
 import { canSay, ensureName, hasPhrases, nameClip, phraseFile, sayChat, VOICE } from "./voice.ts";
 
@@ -185,7 +185,22 @@ function chatClip(id: string) {
   })());
 }
 
-const HOST_ACTIONS = new Set(["next", "start", "skip", "force", "stop", "remove", "newGame", "sound"]);
+/** Photos nobody has seen yet move along to the next game. */
+function keepPhotos(from: string) {
+  for (const player of game.players)
+    for (const { id } of G.unused(player))
+      try {
+        for (const file of [G.photoFile(id), G.thumbFile(id)]) {
+          mkdirSync(dirname(pathOf(game.id, file)), { recursive: true });
+          copyFileSync(pathOf(from, file), pathOf(game.id, file));
+        }
+      } catch (e) {
+        console.error("Could not keep a photo", e);
+        G.removePhoto(player, id);
+      }
+}
+
+const HOST_ACTIONS = new Set(["next", "rounds", "start", "skip", "force", "stop", "remove", "newGame", "sound"]);
 
 function handle(ws: Socket, m: ClientMessage) {
   const me = ws.data.playerId;
@@ -225,6 +240,15 @@ function handle(ws: Socket, m: ClientMessage) {
       const account = accounts.find((a) => a.id === m.id);
       if (!account) throw new G.GameError("Die speler bestaat niet meer.");
       return seat(ws, G.rejoin(game, account, connected));
+    }
+    case "play":
+      if (!me) return;
+      G.playPhoto(game, me);
+      return changed("photo", { playerId: me });
+    case "removePhoto": {
+      const player = G.active(game).find((p) => p.id === me);
+      if (player && G.removePhoto(player, m.id)) changed("photo_removed", { playerId: me, photoId: m.id });
+      return;
     }
     case "prompt": {
       if (!me) return;
@@ -275,6 +299,9 @@ function handle(ws: Socket, m: ClientMessage) {
     case "next":
       G.next(game, flow.present(game));
       return changed("next");
+    case "rounds":
+      G.setRounds(game, m.rounds);
+      return changed("rounds", { rounds: m.rounds });
     case "start":
       G.start(game, m.rounds, flow.present(game));
       return changed("start", { rounds: m.rounds });
@@ -295,6 +322,7 @@ function handle(ws: Socket, m: ClientMessage) {
     case "newGame": {
       const old = game;
       game = G.newGame(newGameId(), old);
+      keepPhotos(old.id);
       return changed("new_game", { previous: old.id });
     }
   }
@@ -304,13 +332,14 @@ function handle(ws: Socket, m: ClientMessage) {
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
-async function upload(req: Request, save: (player: G.Player, bytes: Uint8Array) => string) {
+/** `save` gives the address for the original, or null when we already have this photo. */
+async function upload(req: Request, save: (player: G.Player, bytes: Uint8Array) => string | null | Promise<string | null>) {
   const player = G.byToken(game, req.headers.get("x-token"));
   if (!player) return fail(401, "Je bent niet meer verbonden met het spel. Ververs de pagina.");
   const bytes = new Uint8Array(await req.arrayBuffer());
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(400, "Deze foto werkt niet. Kies een andere.");
   try {
-    return Response.json({ original: save(player, bytes) });
+    return Response.json({ original: await save(player, bytes) });
   } catch (e) {
     if (e instanceof G.GameError) return fail(409, e.message);
     throw e;
@@ -349,14 +378,19 @@ const server = Bun.serve<SocketData>({
         return `/api/original?for=avatar&n=${player.avatar}`;
       }),
     },
-    "/api/photo": {
-      POST: (req: Request) => upload(req, (player, bytes) => {
-        const turn = G.assertMayUpload(game, player.id);
-        const file = `turns/${String(turn.n).padStart(3, "0")}/photo.jpg`;
-        saveFile(game.id, file, bytes);
-        G.setPhoto(game, player.id, file);
-        changed("photo", { playerId: player.id, bytes: bytes.length });
-        return `/api/original?for=photo&n=${turn.n}`;
+    "/api/photos": {
+      POST: (req: Request) => upload(req, async (_, bytes) => {
+        let thumb;
+        try { thumb = await toThumb(bytes); } catch { throw new G.GameError("Deze foto werkt niet. Kies een andere."); }
+        // Looked up again: a new game may have begun in the meantime.
+        const player = G.byToken(game, req.headers.get("x-token"));
+        if (!player) throw new G.GameError("Je bent niet meer verbonden met het spel. Ververs de pagina.");
+        const id = crypto.randomUUID();
+        saveFile(game.id, G.photoFile(id), bytes);
+        saveFile(game.id, G.thumbFile(id), thumb);
+        if (!G.addPhoto(player, id, Bun.hash(bytes).toString(36))) return null;
+        changed("photo_added", { playerId: player.id, photoId: id, bytes: bytes.length });
+        return `/api/original?for=photo&id=${id}`;
       }),
     },
     "/api/original": {
@@ -365,11 +399,12 @@ const server = Bun.serve<SocketData>({
         const player = G.byToken(g, req.headers.get("x-token"));
         const query = new URL(req.url).searchParams;
         const n = Number(query.get("n"));
+        const id = query.get("id");
         const ext = (query.get("ext") ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "bin";
         const forPhoto = query.get("for") === "photo";
-        const allowed = player && (forPhoto ? g.turns[n - 1]?.judgeId === player.id : Number.isInteger(n) && n >= 1 && n <= player.avatar);
+        const allowed = player && (forPhoto ? player.photos?.some((p) => p.id === id) : Number.isInteger(n) && n >= 1 && n <= player.avatar);
         if (!allowed) return fail(403, "Niet toegestaan.");
-        const file = forPhoto ? `turns/${String(n).padStart(3, "0")}/original.${ext}` : `avatars/${player.id}-${n}-original.${ext}`;
+        const file = forPhoto ? `photos/${id}-original.${ext}` : `avatars/${player.id}-${n}-original.${ext}`;
         const bytes = new Uint8Array(await req.arrayBuffer());
         saveFile(g.id, file, bytes);
         logEvent(g, "original_saved", { playerId: player.id, file, bytes: bytes.length });

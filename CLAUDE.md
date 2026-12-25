@@ -6,10 +6,12 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
 
 ## Game rules
 
-1. **Lobby.** The laptop shows a QR code and URL. Players enter a name and optionally a profile picture (otherwise show their initial). The laptop shows people joining live. The host sets the number of rounds, or infinite, on the laptop. Two players is the technical minimum. Do not add other limits on players or rounds.
+1. **Lobby.** The laptop shows a QR code and URL. Players enter a name and optionally a profile picture (otherwise show their initial). The laptop shows people joining live. The host sets the number of rounds, or infinite, on the laptop; phones see it live. Everyone chooses several photos ahead: at least one per round, or any number in an infinite game. The laptop shows who still needs photos, but the host can start anyway. Two players is the technical minimum. Do not add other limits on players or rounds.
 2. **A round = every player is the judge once.** So one round with N players has N turns.
 3. **A turn:**
-   - `photo`: the judge uploads an image or takes one with their camera.
+   - The game plays a random unused photo from the judge's own collection and goes straight to `prompting`. A photo is never used twice, and the same file is refused per player. Only the owner sees their collection.
+   - `photo`: only when the judge has no photos left. They choose one or more, or use the camera; one is played and the rest is kept.
+   - Photos can be added while waiting: always in an infinite game, otherwise only when someone has too few. Unused ones move to the next game with "Nog een keer!".
    - `prompting`: everyone else sees it and writes a prompt saying what to change. Generation starts as soon as a player submits.
    - `judging`: once everyone is done, the big screen and all phones show every result with its prompt, in a fullscreen swipeable gallery. The judge picks one favourite on their phone.
    - `result`: the winner is revealed and gets 1 point.
