@@ -2,6 +2,8 @@
 export const MIN_PLAYERS = 2;
 
 export type Phase = "lobby" | "photo" | "prompting" | "judging" | "result" | "standings" | "final";
+/** classic: a new photo every turn. chain: a judge goes on with the winner of their previous turn. */
+export type Mode = "classic" | "chain";
 export type EntryStatus = "making" | "done" | "failed";
 
 export interface PlayerView {
@@ -56,15 +58,18 @@ export interface View {
   meId: string | null;
   host: boolean;
   phase: Phase;
+  mode: Mode;
   rounds: number | null;
   round: number;
   turn: number;
   judgeId: string | null;
   players: PlayerView[];
   photo: string | null;
+  /** The photo won an earlier turn, so it is not the original. */
+  continued: boolean;
   /** Your own photos that have not been played yet. */
   photos: { id: string; url: string }[];
-  /** How many of those you need: your turns as judge that are left. Infinite game: one. */
+  /** How many of those you need: your turns as judge that are left. Infinite game: one. Chain: one, to begin with. */
   photosWanted: number;
   progress: { playerId: string; status: EntryStatus | "writing" }[];
   mine: { id: string; status: EntryStatus; prompt: string; url: string | null; error: string | null } | null;
@@ -121,6 +126,7 @@ export type ClientMessage =
   | { t: "next"; turn: number; phase: Phase }
   /** Shown on the phones before the start, so everyone knows how many photos to choose. */
   | { t: "rounds"; rounds: number | null }
+  | { t: "mode"; mode: Mode }
   | { t: "start"; rounds: number | null }
   | { t: "skip"; turn: number }
   | { t: "force"; turn: number }

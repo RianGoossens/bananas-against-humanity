@@ -124,6 +124,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .rounds b { font-family: var(--display); font-weight: 400; font-size: 1.7em; min-width: 1.6em; text-align: center; }
 .rounds button { background: #ffffff1f; border-radius: .6em; padding: .35em .8em; } .rounds button:disabled { opacity: .35; }
 .rounds .on { background: var(--banana); color: var(--ink); }
+.mode-hint { font-size: 1.3em; font-weight: 800; color: var(--banana); }
 
 .menu { position: relative; }
 .panel { position: absolute; right: 0; top: 115%; z-index: 30; background: var(--cream); color: var(--ink); border-radius: .8em; padding: .5em; min-width: 17em; max-height: 75vh; overflow: auto; box-shadow: 0 .5em 2em #0009; }

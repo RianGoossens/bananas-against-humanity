@@ -57,7 +57,9 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
   const { rounds } = view;
   const setRounds = (rounds: number | null) => send({ t: "rounds", rounds });
   // They can choose during the game too, so this never blocks the start.
-  const short = view.players.filter((p) => p.photos < (rounds ?? 1));
+  const chain = view.mode === "chain";
+  const needed = chain ? 1 : rounds;
+  const short = view.players.filter((p) => p.photos < (needed ?? 1));
   const missing = MIN_PLAYERS - view.players.length;
   return (
     <div className="lobby">
@@ -78,13 +80,19 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
             <li key={p.id}>
               <Avatar player={p} />
               {p.name}
-              <small className={short.includes(p) ? "" : "enough"}>📷 {p.photos}{rounds !== null && `/${rounds}`}</small>
+              <small className={short.includes(p) ? "" : "enough"}>📷 {p.photos}{needed !== null && `/${needed}`}</small>
               <button className="remove" aria-label={`${p.name} verwijderen`} onClick={() => send({ t: "remove", id: p.id })}>×</button>
             </li>
           ))}
         </ul>
-        {short.length > 0 && <p className="short">📷 Nog foto's kiezen op je telefoon: <b>{names(short.map((p) => p.name))}</b></p>}
+        {short.length > 0 && <p className="short">📷 Nog {chain ? "een foto" : "foto's"} kiezen op je telefoon: <b>{names(short.map((p) => p.name))}</b></p>}
+        {chain && <p className="mode-hint">{rounds === 1 ? "🔗 Kies minstens 2 rondes voor een ketting" : "🔗 De winnende foto komt de volgende ronde terug"}</p>}
         <div className="setup">
+          <div className="rounds modes">
+            {([["classic", "Klassiek"], ["chain", "Kettingspel"]] as const).map(([mode, name]) => (
+              <button key={mode} className={view.mode === mode ? "on" : ""} aria-pressed={view.mode === mode} onClick={() => send({ t: "mode", mode })}>{name}</button>
+            ))}
+          </div>
           <div className="rounds">
             <span>Rondes</span>
             <button aria-label="Minder" disabled={rounds === null || rounds <= 1} onClick={() => setRounds(rounds! - 1)}>−</button>
@@ -250,7 +258,7 @@ function Wall({ view, send }: { view: View; send: Send }) {
     <div className={`spotlight ${won ? "won" : ""}`}>
       <div className="stage">
         <img key={entry.id} src={entry.url} alt="Een resultaat" />
-        <figure className="before"><img src={view.photo!} alt="" /><figcaption>Origineel</figcaption></figure>
+        <figure className="before"><img src={view.photo!} alt="" /><figcaption>{view.continued ? "Vorige" : "Origineel"}</figcaption></figure>
       </div>
       <footer>
         {result && <div className="maker"><Avatar player={playerOf(view, entry.playerId)} /><b>{nameOf(view, entry.playerId)}{won ? " wint!" : ""}</b></div>}
