@@ -220,17 +220,22 @@ const Sending = ({ uploads }: { uploads: Uploads }) => (uploads.left ? <p classN
 function Collection({ game, view, uploads }: { game: GameClient; view: View; uploads: Uploads }) {
   const have = view.photos.length;
   const short = view.photosWanted - have;
-  // During a game with a fixed length, enough is enough.
-  if (view.phase !== "lobby" && view.rounds !== null && short <= 0 && !uploads.left) return null;
+  const chain = view.mode === "chain";
+  // Except in an infinite classic game, enough is enough.
+  if (view.phase !== "lobby" && (chain || view.rounds !== null) && short <= 0 && !uploads.left) return null;
   return (
     <section className="collection">
-      <h3>{short <= 0 ? `✅ ${photoCount(have)} klaar` : have ? `Kies nog ${photoCount(short)}` : `Kies minstens ${photoCount(short)}`}</h3>
-      {view.phase === "lobby" && !have && <p className="hint">Ben jij de jury? Dan komt er eentje in het spel.</p>}
+      <h3>{short <= 0 ? `✅ ${photoCount(have)} klaar` : have ? `Kies nog ${photoCount(short)}` : `Kies ${chain ? "" : "minstens "}${photoCount(short)}`}</h3>
+      {view.phase === "lobby" && !have && <p className="hint">{chain ? "Elke ronde wordt je foto verder veranderd." : "Ben jij de jury? Dan komt er eentje in het spel."}</p>}
       <Thumbs game={game} view={view} />
       <Sending uploads={uploads} />
       {cameraBroken && short > 0 && <CameraTip />}
-      <FileButton className={short > 0 ? "primary" : "small quiet"} label={have ? "🖼️ Meer foto's" : "🖼️ Foto's kiezen"} multiple onFiles={uploads.add} />
-      {!cameraBroken && <FileButton className="small quiet" label="📷 Foto maken" capture="environment" onFiles={uploads.add} />}
+      {!(chain && (have || uploads.left)) && (
+        <>
+          <FileButton className={short > 0 ? "primary" : "small quiet"} label={chain ? "🖼️ Foto kiezen" : have ? "🖼️ Meer foto's" : "🖼️ Foto's kiezen"} multiple={!chain} onFiles={uploads.add} />
+          {!cameraBroken && <FileButton className="small quiet" label="📷 Foto maken" capture="environment" onFiles={uploads.add} />}
+        </>
+      )}
     </section>
   );
 }
@@ -239,18 +244,21 @@ function Collection({ game, view, uploads }: { game: GameClient; view: View; upl
 function PhotoPicker({ game, view, uploads }: { game: GameClient; view: View; uploads: Uploads }) {
   const have = view.photos.length;
   const ready = have > 0 && !uploads.left;
+  const chain = view.mode === "chain";
   return (
     <div className="stack">
       <h2>Jij bent de jury!</h2>
-      <p className="lead">{have > 1 ? "Eentje komt nu in het spel." : have ? "Deze komt in het spel." : "Kies een of meer leuke foto's."}</p>
+      <p className="lead">{have > 1 ? "Eentje komt nu in het spel." : have ? "Deze komt in het spel." : chain ? "Kies een leuke foto." : "Kies een of meer leuke foto's."}</p>
       {cameraBroken && !have && <CameraTip />}
       <Thumbs game={game} view={view} />
       <Sending uploads={uploads} />
       {ready && <button className="button primary" onClick={() => game.send({ t: "play", turn: view.turn })}>Klaar!</button>}
-      <div className={have ? "row" : "stack"}>
-        <FileButton className={have ? "small quiet" : "primary"} label={have ? "🖼️ Meer" : "🖼️ Foto's kiezen"} multiple onFiles={uploads.add} />
-        {!cameraBroken && <FileButton className={have ? "small quiet" : ""} label="📷 Foto maken" capture="environment" onFiles={uploads.add} />}
-      </div>
+      {!(chain && (have || uploads.left)) && (
+        <div className={have ? "row" : "stack"}>
+          <FileButton className={have ? "small quiet" : "primary"} label={have ? "🖼️ Meer" : chain ? "🖼️ Foto kiezen" : "🖼️ Foto's kiezen"} multiple={!chain} onFiles={uploads.add} />
+          {!cameraBroken && <FileButton className={have ? "small quiet" : ""} label="📷 Foto maken" capture="environment" onFiles={uploads.add} />}
+        </div>
+      )}
     </div>
   );
 }
@@ -315,8 +323,8 @@ function Gallery({ entries, view, onSlide, footer }: { entries: EntryView[]; vie
       <div className="track" ref={track} onScroll={onScroll}>
         {entries.map((e) => <div className="slide" key={e.id}><Img src={e.url} alt="Een resultaat" /></div>)}
       </div>
-      {original && <Img className="original" src={view.photo!} alt="De originele foto" />}
-      <button className="button small compare" onClick={() => setOriginal(!original)}>{original ? "Terug" : "Origineel"}</button>
+      {original && <Img className="original" src={view.photo!} alt="De foto van de jury" />}
+      <button className="button small compare" onClick={() => setOriginal(!original)}>{original ? "Terug" : view.continued ? "Vorige" : "Origineel"}</button>
       <div className="caption">
         <div className="dots">
           <button aria-label="Vorige" disabled={index === 0} onClick={() => go(index - 1)}>‹</button>
