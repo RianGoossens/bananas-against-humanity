@@ -1,5 +1,5 @@
 // Pure game rules: no sockets, disk or network in here.
-import { MIN_PLAYERS, type AccountView, type EntryStatus, type Phase, type View } from "../shared/types.ts";
+import { MIN_PLAYERS, type AccountView, type EntryStatus, type Mode, type Phase, type View } from "../shared/types.ts";
 
 export const MAX_NAME = 40;
 /** Only guards against accidental huge pastes. */
@@ -51,6 +51,8 @@ export interface Turn {
 export interface Game {
   id: string;
   phase: Phase;
+  /** Missing in games saved before there was a choice: classic. */
+  mode?: Mode;
   rounds: number | null;
   round: number;
   /** Players who have been the judge this round. */
@@ -66,7 +68,7 @@ const uid = () => crypto.randomUUID();
 
 export function newGame(id: string, from?: Game): Game {
   const players = (from?.players ?? []).filter((p) => !p.removed).map((p) => ({ ...p, score: 0 }));
-  return { id, phase: "lobby", rounds: from?.rounds ?? 1, round: 0, judged: [], players, turns: [] };
+  return { id, phase: "lobby", mode: from?.mode ?? "classic", rounds: from?.rounds ?? 1, round: 0, judged: [], players, turns: [] };
 }
 
 export const active = (g: Game) => g.players.filter((p) => !p.removed);
@@ -114,6 +116,12 @@ export function setRounds(g: Game, rounds: number | null) {
   g.rounds = rounds;
 }
 
+export function setMode(g: Game, mode: Mode) {
+  if (g.phase !== "lobby") return;
+  if (mode !== "classic" && mode !== "chain") throw new GameError("Dit spel bestaat niet.");
+  g.mode = mode;
+}
+
 // ---------- photo collections ----------
 
 export const photoFile = (id: string) => `photos/${id}.jpg`;
@@ -134,21 +142,46 @@ export function removePhoto(p: Player, id: unknown) {
   return p.photos?.length !== before;
 }
 
-/** Turns as judge this player still has to come. An infinite game only needs the next one. */
+/**
+ * Chain: what this judge goes on with, or null when they still need a photo to begin with.
+ * A turn without a winner is played again, unless every edit failed: the image service may refuse that photo.
+ */
+function chainPhoto(g: Game, judgeId: string): Pick<Turn, "photoId" | "photo"> | null {
+  const refused = (t: Turn) => t.entries.length > 0 && t.entries.every((e) => e.status === "failed");
+  const last = g.turns.findLast((t) => t.judgeId === judgeId && t.photo && !refused(t));
+  if (!last) return null;
+  const winner = last.entries.find((e) => e.id === last.winner);
+  return winner ? { photoId: uid(), photo: winner.file } : { photoId: last.photoId, photo: last.photo };
+}
+
+/** Photos this player still needs. */
 function photosWanted(g: Game, p: Player) {
+  const turns = turnsLeft(g, p);
+  if (g.mode !== "chain") return turns;
+  // While people are still trying, a failure says nothing yet.
+  const playing = g.phase === "prompting" && currentTurn(g)?.judgeId === p.id;
+  return playing || chainPhoto(g, p.id) ? 0 : Math.min(turns, 1);
+}
+
+/** Turns as judge still to come. An infinite game only counts the next one. */
+function turnsLeft(g: Game, p: Player) {
   if (g.phase === "final") return 0;
   if (g.rounds === null) return 1;
   return g.phase === "lobby" ? g.rounds : g.rounds - g.round + (g.judged.includes(p.id) ? 0 : 1);
 }
 
-/** Starts the turn with a random photo of the judge. False when they have none. */
-function playRandom(g: Game, turn: Turn) {
-  const pool = unused(g.players.find((p) => p.id === turn.judgeId)!);
-  const photo = pool[Math.floor(Math.random() * pool.length)];
-  if (!photo) return false;
-  photo.used = true;
-  turn.photoId = photo.id;
-  turn.photo = photoFile(photo.id);
+/** Starts the turn with a random photo of the judge, or the next link of their chain. False when they have none. */
+function playNext(g: Game, turn: Turn) {
+  const chained = g.mode === "chain" ? chainPhoto(g, turn.judgeId) : null;
+  if (chained) Object.assign(turn, chained);
+  else {
+    const pool = unused(g.players.find((p) => p.id === turn.judgeId)!);
+    const photo = pool[Math.floor(Math.random() * pool.length)];
+    if (!photo) return false;
+    photo.used = true;
+    turn.photoId = photo.id;
+    turn.photo = photoFile(photo.id);
+  }
   turn.participants = active(g).filter((p) => p.id !== turn.judgeId).map((p) => p.id);
   g.phase = "prompting";
   return true;
@@ -158,7 +191,7 @@ function playRandom(g: Game, turn: Turn) {
 export function playPhoto(g: Game, playerId: string) {
   const turn = currentTurn(g);
   if (!turn || g.phase !== "photo" || turn.judgeId !== playerId) throw new GameError("Je kunt nu geen foto kiezen.");
-  if (!playRandom(g, turn)) throw new GameError("Kies eerst een foto.");
+  if (!playNext(g, turn)) throw new GameError("Kies eerst een foto.");
 }
 
 export function start(g: Game, rounds: number | null, connected: Set<string>) {
@@ -192,7 +225,7 @@ function beginTurn(g: Game, present: Set<string>) {
     participants: [], entries: [], order: [], viewing: null, winner: null,
   });
   g.phase = "photo";
-  playRandom(g, g.turns.at(-1)!);
+  playNext(g, g.turns.at(-1)!);
 }
 
 export function submitPrompt(g: Game, playerId: string, rawText: unknown): Entry | null {
@@ -271,7 +304,7 @@ export function stopWaiting(g: Game, present: Set<string>) {
   if (!turn) return;
   if (g.phase === "photo") {
     // They added photos but did not get to starting.
-    if (playRandom(g, turn)) return;
+    if (playNext(g, turn)) return;
     const others = new Set([...present].filter((id) => id !== turn.judgeId));
     beginTurn(g, others);
     // They get one more chance later in the round, unless only people who are away remain.
@@ -413,6 +446,7 @@ export function viewFor(
     meId: who.playerId,
     host: who.host,
     phase: g.phase,
+    mode: g.mode ?? "classic",
     rounds: g.rounds,
     round: g.round,
     turn: turn?.n ?? 0,
@@ -423,6 +457,7 @@ export function viewFor(
       voice: who.host ? ctx.voice(p) : null,
     })),
     photo: turn?.photo ? `/img/photo/${turn.photoId}` : null,
+    continued: g.mode === "chain" && !!turn?.photo?.startsWith("turns/"),
     photos: me ? unused(me).map(({ id }) => ({ id, url: `/img/thumb/${id}` })) : [],
     photosWanted: me ? photosWanted(g, me) : 0,
     progress: turn && g.phase === "prompting"

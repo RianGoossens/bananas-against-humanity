@@ -20,7 +20,7 @@ data/games/<YYYY-MM-DD_HHmmss>-<id>/
     <photoId>.jpg               2048 px version, sent to the model
     <photoId>-thumb.jpg         small version for the owner's overview
     <photoId>-original.<ext>    untouched file from the phone
-  turns/<001>/                   the photo played is `photo` of the turn in game.json (older games: photo.jpg here)
+  turns/<001>/                   the photo played is `photo` of the turn in game.json (older games: photo.jpg here; in a Kettingspel from round 2 the `-web.jpg` that won earlier)
     <playerId>-<attempt>.jpg    full 2K result
     <playerId>-<attempt>-web.jpg   version shown in browsers
     <playerId>-<attempt>.json

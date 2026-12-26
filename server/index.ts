@@ -200,7 +200,7 @@ function keepPhotos(from: string) {
       }
 }
 
-const HOST_ACTIONS = new Set(["next", "rounds", "start", "skip", "force", "stop", "remove", "newGame", "sound"]);
+const HOST_ACTIONS = new Set(["next", "rounds", "mode", "start", "skip", "force", "stop", "remove", "newGame", "sound"]);
 
 function handle(ws: Socket, m: ClientMessage) {
   const me = ws.data.playerId;
@@ -302,9 +302,12 @@ function handle(ws: Socket, m: ClientMessage) {
     case "rounds":
       G.setRounds(game, m.rounds);
       return changed("rounds", { rounds: m.rounds });
+    case "mode":
+      G.setMode(game, m.mode);
+      return changed("mode", { mode: m.mode });
     case "start":
       G.start(game, m.rounds, flow.present(game));
-      return changed("start", { rounds: m.rounds });
+      return changed("start", { rounds: m.rounds, mode: game.mode });
     case "skip":
       G.skip(game, flow.present(game));
       return changed("skip");

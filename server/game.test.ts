@@ -376,3 +376,80 @@ test("the audience prize goes to the most likes in total, with the three best ph
   g.turns.push(turn(5, entry(bo, "b3", 3)));
   expect(prize().map((w) => [w.playerId, w.likes, w.photos.length])).toEqual([[an.id, 8, 3], [bo.id, 8, 2]]);
 });
+
+/** A chain game in which everyone chose one photo, named after its owner. */
+function chain(rounds: number | null, names = ["An", "Bo", "Cas"]) {
+  const g = G.newGame("t");
+  const on = new Set<string>();
+  const ps = names.map((n) => G.join(g, n, null, on));
+  for (const p of ps) { on.add(p.id); G.addPhoto(p, `photo-${p.name}`, p.name); }
+  G.setMode(g, "chain");
+  G.start(g, rounds, on);
+  return { g, ps, on };
+}
+/** Everyone makes something; the judge picks the first. Returns the winning file. */
+function playTurn(g: G.Game, on: Set<string>) {
+  const t = G.currentTurn(g)!;
+  for (const id of t.participants) G.finishEntry(g, G.submitPrompt(g, id, "x")!.id, 1, { file: `turns/${t.n}/${id}.jpg` });
+  G.pick(g, t.judgeId, t.order[0]!);
+  const file = t.entries.find((e) => e.id === t.winner)!.file!;
+  G.next(g, on);
+  if (g.phase === "standings") G.next(g, on);
+  return file;
+}
+
+test("chain: each judge goes on with the winner of their own previous turn", () => {
+  const { g, ps, on } = chain(3);
+  const won = new Map<string, string>();
+  const ids: string[] = [];
+  while (g.phase !== "final") {
+    const t = G.currentTurn(g)!;
+    const judge = ps.find((p) => p.id === t.judgeId)!;
+    expect(g.phase).toBe("prompting"); // nobody ever has to choose a photo again
+    expect(t.photo).toBe(won.get(judge.id) ?? G.photoFile(`photo-${judge.name}`));
+    expect(G.imageFile(g, "photo", t.photoId)).toBe(t.photo);
+    const view = G.viewFor(g, { playerId: judge.id, host: false }, ctx(on));
+    expect([view.photosWanted, view.continued]).toEqual([0, t.round > 1]);
+    ids.push(t.photoId);
+    won.set(judge.id, playTurn(g, on));
+  }
+  expect(new Set(ids).size).toBe(9);
+});
+
+test("chain: a turn without a winner is played again, unless every edit was refused", () => {
+  const { g, ps, on } = chain(null, ["An", "Bo"]);
+  G.skip(g, on); // An: nobody made anything
+  const bo = G.currentTurn(g)!;
+  G.finishEntry(g, G.submitPrompt(g, ps[0]!.id, "x")!.id, 1, { error: "refused" });
+  const see = () => G.viewFor(g, { playerId: ps[1]!.id, host: false }, ctx(on)).photosWanted;
+  expect([bo.judgeId, see()]).toEqual([ps[1]!.id, 0]);
+  G.skip(g, on);
+  expect([g.phase, see()]).toEqual(["standings", 1]);
+  G.next(g, on);
+  expect(G.currentTurn(g)!.photo).toBe(G.photoFile("photo-An"));
+  const file = playTurn(g, on);
+  expect([g.phase, G.currentTurn(g)!.judgeId]).toEqual(["photo", ps[1]!.id]);
+  photo(g, ps[1]!.id);
+  playTurn(g, on);
+  // Refused later on: back to the last winner, not to a new photo.
+  G.finishEntry(g, G.submitPrompt(g, ps[1]!.id, "x")!.id, 1, { error: "refused" });
+  expect(G.currentTurn(g)!.photo).toBe(file);
+  G.skip(g, on);
+  playTurn(g, on);
+  expect(G.currentTurn(g)!.photo).toBe(file);
+});
+
+test("the mode is only set in the lobby, asks for one photo, and stays for the next game", () => {
+  const g = G.newGame("t");
+  const an = G.join(g, "An", null, new Set());
+  G.join(g, "Bo", null, new Set());
+  G.setRounds(g, 4);
+  const wanted = () => G.viewFor(g, { playerId: an.id, host: false }, ctx(new Set())).photosWanted;
+  expect(wanted()).toBe(4);
+  G.setMode(g, "chain");
+  expect(wanted()).toBe(1);
+  expect(() => G.setMode(g, "x" as never)).toThrow();
+  G.start(g, 4, new Set());
+  G.setMode(g, "classic");
+  expect([g.mode, G.newGame("u", g).mode]).toEqual(["chain", "chain"]);
+});
