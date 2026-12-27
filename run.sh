@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks everything and starts the game.
+# Checks everything and starts the game, on Linux and Mac (bash 3.2). Windows: run.cmd.
 #   ./run.sh        play with real images
 #   ./run.sh mock   practise with fake images, free
 cd "$(dirname "$0")" || exit 1
@@ -10,6 +10,15 @@ warn() { printf '\e[33m ! \e[0m%s\n' "$*"; }
 stop() { printf '\e[31m ✘ %s\e[0m\n' "$*"; exit 1; }
 # Yes when you just press Enter.
 yes() { local a; read -rp "   $1 [Y/n] " a; [[ ! $a =~ ^[nN] ]]; }
+mac=; [[ $(uname) == Darwin ]] && mac=1
+# How to install a package on this system.
+install() {
+  if [[ $mac ]]; then echo "brew install $1"
+  elif command -v pacman >/dev/null; then echo "sudo pacman -S --needed $1"
+  elif command -v dnf >/dev/null; then echo "sudo dnf install $1"
+  elif command -v zypper >/dev/null; then echo "sudo zypper install $1"
+  else echo "sudo apt install $1"; fi
+}
 setting() { grep -s "^$1=" .env | tail -1 | cut -d= -f2- | tr -d "\"' \r"; }
 
 mock=
@@ -21,11 +30,11 @@ esac
 printf '\n🍌 Bananen tegen de Mensheid\n\n'
 
 # ---------- Bun and packages ----------
-command -v curl >/dev/null || stop "curl is missing: sudo pacman -S curl"
+command -v curl >/dev/null || stop "curl is missing: $(install curl)"
 if ! command -v bun >/dev/null; then
   warn "Bun is not installed."
   yes "Install it now from bun.sh?" || stop "The game needs Bun."
-  command -v unzip >/dev/null || sudo pacman -S --needed unzip || stop "Bun needs unzip to install."
+  command -v unzip >/dev/null || $(install unzip) || stop "Bun needs unzip to install."
   curl -fsSL https://bun.sh/install | bash
   command -v bun >/dev/null || stop "Installing Bun failed."
 fi
@@ -37,7 +46,7 @@ else echo "$out"; stop "Installing the packages failed. Is there internet?"; fi
 # Without Git LFS a clone has small text files in place of the clips.
 no_audio() { grep -rlqI "git-lfs.github.com" assets/voice 2>/dev/null; }
 if no_audio && git lfs version >/dev/null 2>&1; then git lfs install --local >/dev/null; git lfs pull; fi
-if no_audio; then warn "The announcer is silent: install git-lfs (sudo pacman -S git-lfs) and start again."; else good "Announcer audio"; fi
+if no_audio; then warn "The announcer is silent: install git-lfs ($(install git-lfs)) and start again."; else good "Announcer audio"; fi
 
 # ---------- OpenRouter key ----------
 [[ -f .env ]] || cp .env.example .env
@@ -95,7 +104,8 @@ opened=data/.firewall-$port
 allow=
 if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf; then allow="ufw allow $port/tcp"
 elif systemctl is-active -q firewalld 2>/dev/null; then allow="firewall-cmd --add-port=$port/tcp"; fi
-if [[ ! $allow ]]; then good "No firewall in the way"
+if [[ $mac ]]; then good "If your Mac asks whether bun may accept incoming connections: choose Allow"
+elif [[ ! $allow ]]; then good "No firewall in the way"
 elif [[ -f $opened && $allow == ufw* ]]; then good "Firewall lets the phones in"
 else
   warn "The firewall blocks the phones. This opens port $port: sudo $allow"
@@ -107,7 +117,7 @@ fi
 
 # ---------- which game ----------
 unset NEW_GAME
-if [[ $(find data/games -mindepth 2 -maxdepth 2 -name game.json -mmin -720 -print -quit 2>/dev/null) ]]; then
+if [[ $(find data/games -mindepth 2 -maxdepth 2 -name game.json -mmin -720 2>/dev/null | head -1) ]]; then
   echo
   echo "   There is a game from the last 12 hours."
   read -rp "   Press Enter to continue it, or type n for a new game: " a
@@ -116,7 +126,8 @@ fi
 
 # ---------- go ----------
 awake=()
-for what in idle:sleep:handle-lid-switch idle:sleep; do
+[[ $mac ]] && awake=(caffeinate -dis)
+[[ ! $mac ]] && for what in idle:sleep:handle-lid-switch idle:sleep; do
   if systemd-inhibit --what=$what --who=Bananen --why="Party game" true 2>/dev/null; then
     awake=(systemd-inhibit --what=$what --who=Bananen --why="Party game"); break
   fi
@@ -130,7 +141,7 @@ url="http://localhost:$port"
   for b in chromium google-chrome-stable google-chrome brave; do
     command -v "$b" >/dev/null && { "$b" "$url" >/dev/null 2>&1 & exit; }
   done
-  xdg-open "$url" >/dev/null 2>&1
+  if [[ $mac ]]; then open "$url"; else xdg-open "$url" >/dev/null 2>&1; fi
 ) &
 echo; echo "   Stop the game with Ctrl+C. Everything is saved."
 

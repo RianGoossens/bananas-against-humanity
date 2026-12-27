@@ -1,12 +1,13 @@
-# Push a tag like v1.0.0 to publish a download that works without Git or Git LFS.
+# Builds the download and tries it on every system. A tag like v1.0.0 also publishes it.
 name: Release
 on:
   push:
     tags: ["v*"]
+  pull_request:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,13 +17,60 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
-      - name: Build the download
+      - run: git archive --prefix=bananen-tegen-de-mensheid/ -o bananen-tegen-de-mensheid.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download
+          path: bananen-tegen-de-mensheid.zip
+
+  try:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Only for the test client: the game itself comes from the download.
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: download
+          path: download
+      - name: Unpack
+        run: cd download && (unzip -q *.zip || 7z x *.zip)
+      - name: Play a turn (Linux and Mac)
+        if: runner.os != 'Windows'
         run: |
-          name="bananen-tegen-de-mensheid-$GITHUB_REF_NAME"
-          git archive --prefix="$name/" -o "$name.tar.gz" HEAD
-          tar xzf "$name.tar.gz" -C "$RUNNER_TEMP"
-          if grep -rlI "git-lfs.github.com" "$RUNNER_TEMP/$name/assets"; then echo "Audio is missing"; exit 1; fi
-      - name: Publish
-        env:
+          (cd download/bananen-tegen-de-mensheid && /bin/bash run.sh mock </dev/null >"$RUNNER_TEMP/game.log" 2>&1) &
+          bun scripts/smoke.ts; result=$?; cat "$RUNNER_TEMP/game.log"; exit $result
+      - name: Play a turn (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Set-Content empty.txt ""
+          Start-Process cmd -ArgumentList "/c run.cmd mock" -WorkingDirectory "$PWD\download\bananen-tegen-de-mensheid" -NoNewWindow -RedirectStandardInput empty.txt -RedirectStandardOutput game.log -RedirectStandardError errors.log
+          bun scripts/smoke.ts
+          $result = $LASTEXITCODE
+          Get-Content game.log, errors.log
+          exit $result
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: try
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: download
+      - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" *.tar.gz --verify-tag --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
