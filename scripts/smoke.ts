@@ -54,3 +54,4 @@ await until("image made", () => judge.view.phase === "judging");
 judge.send({ t: "pick", id: judge.view.entries[0].id });
 await until("winner chosen", () => host.view.phase === "result" && host.view.players.some((p: any) => p.score === 1));
 process.exit(0);
+export {};
