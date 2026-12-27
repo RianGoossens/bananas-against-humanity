@@ -82,4 +82,4 @@ Photos, prompts and results are stored on your laptop only, in `data`. The photo
 
 ## Development
 
-The audio is in [Git LFS](https://git-lfs.com): install `git-lfs` and run `git lfs install` once before cloning. To publish a release, push a tag: `git tag v1.0.0 && git push origin v1.0.0`.
+The audio is in [Git LFS](https://git-lfs.com): install `git-lfs` and run `git lfs install` once before cloning. To publish a release, open [Actions → Release](https://github.com/RianGoossens/bananas-against-humanity/actions/workflows/release.yml), press **Run workflow** and fill in a version like `v1.0.0`. Pushing a `v*` tag does the same.

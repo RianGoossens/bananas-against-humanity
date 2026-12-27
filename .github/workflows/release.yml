@@ -1,9 +1,15 @@
-# Builds the download and tries it on every system. A tag like v1.0.0 also publishes it.
+# Builds the download and tries it on every system. Publish it with the
+# "Run workflow" button on GitHub (fill in a version), or by pushing a tag like v1.0.0.
 name: Release
 on:
   push:
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, like v1.0.0
+        required: true
 permissions:
   contents: read
 jobs:
@@ -62,7 +68,7 @@ jobs:
           exit $result
 
   publish:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
     needs: try
     runs-on: ubuntu-latest
     permissions:
@@ -73,4 +79,7 @@ jobs:
           name: download
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" *.zip --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: |
+          [[ $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a version like v1.0.0"; exit 1; }
+          gh release create "$VERSION" *.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
