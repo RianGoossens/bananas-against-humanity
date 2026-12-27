@@ -1,0 +1,28 @@
+# Push a tag like v1.0.0 to publish a download that works without Git or Git LFS.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - name: Build the download
+        run: |
+          name="bananen-tegen-de-mensheid-$GITHUB_REF_NAME"
+          git archive --prefix="$name/" -o "$name.tar.gz" HEAD
+          tar xzf "$name.tar.gz" -C "$RUNNER_TEMP"
+          if grep -rlI "git-lfs.github.com" "$RUNNER_TEMP/$name/assets"; then echo "Audio is missing"; exit 1; fi
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" *.tar.gz --verify-tag --generate-notes

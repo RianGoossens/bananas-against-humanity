@@ -44,6 +44,7 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - TypeScript and React, bundled by Bun through HTML imports. Two views: `/` for the big screen, `/speel` for phones.
 - `qrcode` for the join code. `sharp` makes the small JPEG versions of results.
 - No database: files on disk.
+- Audio is in Git LFS. Users get a release: a `v*` tag runs `.github/workflows/release.yml`. New files for developers only need `export-ignore` in `.gitattributes`.
 
 `./run.sh` is what the user starts on the laptop (CachyOS): checks, key, firewall, keep awake, restart after a crash. `./run.sh mock` is free.
 

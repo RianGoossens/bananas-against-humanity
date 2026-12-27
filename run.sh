@@ -33,6 +33,12 @@ if out=$(bun install --frozen-lockfile 2>&1); then good "Bun $(bun --version) an
 elif [[ -d node_modules/react && -d node_modules/sharp ]]; then warn "Could not check the packages (no internet?). Using what is here."
 else echo "$out"; stop "Installing the packages failed. Is there internet?"; fi
 
+# ---------- announcer audio ----------
+# Without Git LFS a clone has small text files in place of the clips.
+no_audio() { grep -rlqI "git-lfs.github.com" assets/voice 2>/dev/null; }
+if no_audio && git lfs version >/dev/null 2>&1; then git lfs install --local >/dev/null; git lfs pull; fi
+if no_audio; then warn "The announcer is silent: install git-lfs (sudo pacman -S git-lfs) and start again."; else good "Announcer audio"; fi
+
 # ---------- OpenRouter key ----------
 [[ -f .env ]] || cp .env.example .env
 chmod 600 .env
