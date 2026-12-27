@@ -1,6 +1,6 @@
 # Bananen tegen de Mensheid
 
-Nederlandstalig feestspel: iemand kiest een foto, de rest laat AI er iets geks van maken, de jury kiest de winnaar.
+A party game for a laptop and everyone's phones. One player is the judge and shares a photo, the others let AI turn it into something silly, and the judge picks the winner. The name is Dutch for "Bananas Against Humanity", and the game itself is in Dutch too: the screens and the announcer.
 
 ## What you need
 
