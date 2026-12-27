@@ -64,6 +64,7 @@ Open a new terminal afterwards. `bun --version` should show a number.
 
 The big screen opens in your browser. Players scan the QR code with their phone. After the start nobody needs the laptop any more.
 
+- **Fullscreen:** press F11, or Ctrl+Cmd+F on a Mac. The game also tries this by itself when you press Start.
 - **Practise for free:** `bash run.sh mock`, or on Windows type `cmd` in the address bar of the folder, press Enter and run `run.cmd mock`.
 - **Stop:** Ctrl+C in the terminal. Next time it asks whether to continue the last game.
 - **Update:** download the new version and copy `data` and `.env` from the old folder. `.env` can be hidden: press Ctrl+H on Linux or Cmd+Shift+. on a Mac.
