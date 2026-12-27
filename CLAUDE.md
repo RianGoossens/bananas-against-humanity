@@ -44,8 +44,9 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - TypeScript and React, bundled by Bun through HTML imports. Two views: `/` for the big screen, `/speel` for phones.
 - `qrcode` for the join code. `sharp` makes the small JPEG versions of results.
 - No database: files on disk.
+- Audio is in Git LFS. Users get a release: `.github/workflows/release.yml` builds the zip, plays a turn with it on Linux, Mac and Windows (`scripts/smoke.ts`), and publishes it for a `v*` tag. New files for developers only need `export-ignore` in `.gitattributes`.
 
-`./run.sh` is what the user starts on the laptop (CachyOS): checks, key, firewall, keep awake, restart after a crash. `./run.sh mock` is free.
+`./run.sh` is what the user starts on the laptop (CachyOS): checks, key, firewall, keep awake, restart after a crash. `./run.sh mock` is free. It also runs on Mac, so keep it working in bash 3.2. Windows uses `run.cmd`, which starts `run.ps1` (plain ASCII, PowerShell 5.1). Keep the two in step.
 
 Commands: `bun install`, `bun start`, `bun run mock` (free fake images), `bun run dev` (reloads), `bun test`, `bun run typecheck`. `NEW_GAME=1 bun start` ignores the saved game; `PUBLIC_URL` sets a tunnel address for the QR code.
 
