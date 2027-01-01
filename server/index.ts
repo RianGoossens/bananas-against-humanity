@@ -48,7 +48,7 @@ const send = (ws: Socket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
 function broadcast() {
   const ctx = {
-    connected, warning, present: flow.present(game), joinUrls: joinUrls(),
+    connected, warning, present: flow.counting(game), late: flow.late(game), joinUrls: joinUrls(),
     // The version makes the browser fetch a new clip after a rename.
     voice: (p: G.Player) => (nameClip(p.name) ? `/voice/name/${p.id}?v=${encodeURIComponent(p.name)}` : null),
     accounts: accounts
@@ -60,6 +60,7 @@ function broadcast() {
     if (ws.data.ready) send(ws, { t: "state", view: G.viewFor(game, ws.data, {
       ...ctx,
       knownId: ws.data.knownId,
+      timeLeft: flow.timeLeft(game, ws.data.playerId),
       votes: {
         ready: flow.view(game, "ready", ws.data.playerId),
         skip: flow.view(game, "skip", ws.data.playerId),
@@ -130,6 +131,7 @@ async function generate(entry: G.Entry) {
     outcome = { error: "Er ging iets mis. Probeer het nog eens." };
   }
   G.finishEntry(g, entry.id, attempt, outcome);
+  if (g === game && "error" in outcome && G.currentTurn(g) === turn) flow.retry(playerId);
   saveGame(g);
   if (g === game) broadcast();
 }
@@ -146,7 +148,7 @@ let lastFlow = "";
 setInterval(() => {
   if (advance()) return;
   // Tell the clients when someone drops out or a vote opens.
-  const now = JSON.stringify([[...flow.present(game)], flow.view(game, "skip", null)]);
+  const now = JSON.stringify([[...flow.counting(game)], flow.view(game, "skip", null)]);
   if (now !== lastFlow) broadcast();
   lastFlow = now;
 }, 500);
@@ -200,7 +202,7 @@ function keepPhotos(from: string) {
       }
 }
 
-const HOST_ACTIONS = new Set(["next", "rounds", "mode", "start", "skip", "force", "stop", "remove", "newGame", "sound"]);
+const HOST_ACTIONS = new Set(["next", "rounds", "mode", "timer", "start", "skip", "force", "stop", "remove", "newGame", "sound"]);
 
 function handle(ws: Socket, m: ClientMessage) {
   const me = ws.data.playerId;
@@ -252,6 +254,7 @@ function handle(ws: Socket, m: ClientMessage) {
     }
     case "prompt": {
       if (!me) return;
+      if (flow.late(game).has(me)) throw new G.GameError("De tijd is om. Volgende beurt mag je weer!");
       const entry = G.submitPrompt(game, me, m.text);
       if (!entry) return;
       changed("prompt", { playerId: me, prompt: entry.prompt });
@@ -305,6 +308,9 @@ function handle(ws: Socket, m: ClientMessage) {
     case "mode":
       G.setMode(game, m.mode);
       return changed("mode", { mode: m.mode });
+    case "timer":
+      G.setTimer(game, m.seconds);
+      return changed("timer", { seconds: m.seconds });
     case "start":
       G.start(game, m.rounds, flow.present(game));
       return changed("start", { rounds: m.rounds, mode: game.mode });

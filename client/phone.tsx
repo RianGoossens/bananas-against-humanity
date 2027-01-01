@@ -4,7 +4,7 @@ import { cameraBroken, cameraClosed, cameraOpened, takeSelfieLost } from "./came
 import { burst } from "./particles.ts";
 import { toJpeg, uploadImage, useGame, useUploads, type GameClient, type Uploads } from "./net.ts";
 import { Toys } from "./toys.tsx";
-import { Avatar, Celebrate, Img, Loader, nameOf, names, playerOf, points, Progress, Ranking } from "./ui.tsx";
+import { Avatar, Celebrate, Countdown, Img, Loader, nameOf, names, playerOf, points, Progress, Ranking, Stragglers } from "./ui.tsx";
 
 export function Phone() {
   const game = useGame(false);
@@ -275,6 +275,15 @@ function Prompting({ game, view, collection }: { game: GameClient; view: View; c
   };
   const { mine } = view;
   const joining = view.progress.some((p) => p.playerId === view.meId);
+  // When the time is up, whatever is typed goes along. Not a text that just failed: that would keep failing.
+  const canSend = joining && (!mine || mine.status === "failed");
+  const typed = useRef("");
+  typed.current = text.trim() === mine?.prompt ? "" : text.trim();
+  useEffect(() => {
+    if (!canSend || !view.timeLeft) return;
+    const timer = setTimeout(() => { if (typed.current) game.send({ t: "prompt", text: typed.current, turn: view.turn }); }, view.timeLeft);
+    return () => clearTimeout(timer);
+  }, [view, canSend]);
   const photo = <Img className="photo" src={view.photo!} alt="De foto van de jury" />;
   // The key keeps a line going when the screen above it changes.
   const toys = [collection, <Toys key="toys" game={game} view={view} />];
@@ -293,9 +302,12 @@ function Prompting({ game, view, collection }: { game: GameClient; view: View; c
         {toys}
       </div>
     );
+  if (view.progress.find((p) => p.playerId === view.meId)?.status === "late")
+    return <div className="stack">{photo}<h2>⏰ De tijd is om!</h2><p className="hint">Volgende beurt mag je weer.</p>{toys}</div>;
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); game.send({ t: "prompt", text, turn: view.turn }); }}>
       {photo}
+      <Countdown view={view} />
       {mine?.error && <p className="problem">{mine.error}</p>}
       <label className="field">
         Wat wil je veranderen?
@@ -408,6 +420,7 @@ function Continue({ game, view }: { game: GameClient; view: View }) {
   const vote = (kind: "ready" | "stop") => game.send({ t: "vote", kind, turn: view.turn, phase: view.phase });
   return (
     <>
+      <Stragglers view={view} max={6} />
       {view.votes.ready && (
         <button className="button primary" disabled={view.votes.ready.mine} onClick={() => vote("ready")}>
           {view.votes.ready.mine ? "Wachten op de rest" : "Verder"} {view.votes.ready.count}/{view.votes.ready.needed} 👍

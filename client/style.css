@@ -299,3 +299,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .crowd small { opacity: .75; font-size: .75em; white-space: nowrap; } .crowd small.enough { color: var(--banana); opacity: 1; }
 .short { font-size: 1.2em; } .short b { color: var(--banana); }
 .owner { display: flex; align-items: center; gap: .6em; font-size: 1.3em; }
+
+/* Time to write, and who still has to tap */
+.countdown { font: 400 1.9rem/1 var(--display); color: var(--banana); text-align: center; font-variant-numeric: tabular-nums; }
+.screen .countdown { font-size: 3.4em; text-align: left; }
+.countdown.hurry { color: #ff8a8f; animation: pulse .5s infinite alternate; }
+.progress .late { opacity: .55; }
+.stragglers { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4em .5em; font-weight: 800; }
+.chip { display: flex; align-items: center; gap: .4em; background: #ffffff1a; border-radius: 3em; padding: .2em .8em .2em .2em; min-width: 0; }
+.chip b { max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .chip .avatar { --s: 1.8rem; } .screen .chip .avatar { --s: 2em; }

@@ -6,7 +6,7 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
 
 ## Game rules
 
-1. **Lobby.** The laptop shows a QR code and URL. Players enter a name and optionally a profile picture (otherwise show their initial). The laptop shows people joining live. The host sets the number of rounds, or infinite, on the laptop; phones see it live. The host also chooses the game: "Klassiek" or "Kettingspel" (`mode`: `classic` or `chain`). Everyone chooses several photos ahead: at least one per round, or any number in an infinite game. The laptop shows who still needs photos, but the host can start anyway. Two players is the technical minimum. Do not add other limits on players or rounds.
+1. **Lobby.** The laptop shows a QR code and URL. Players enter a name and optionally a profile picture (otherwise show their initial). The laptop shows people joining live. The host sets the number of rounds, or infinite, on the laptop; phones see it live. The host also chooses the game: "Klassiek" or "Kettingspel" (`mode`: `classic` or `chain`). Everyone chooses several photos ahead: at least one per round, or any number in an infinite game. The laptop shows who still needs photos, but the host can start anyway. The host also sets the time to write a prompt (`promptSeconds`): 1, 2 (default) or 3 minutes, or none. Two players is the technical minimum. Do not add other limits on players or rounds.
    - **Kettingspel:** everyone chooses one photo. In round 1 it is played as usual; from then on each judge gets the winner of their own previous turn. The compare button then says "Vorige". A turn without a winner is played again with the same photo. If every edit failed, the judge falls back to their last winner, or chooses a new photo when they have none.
 2. **A round = every player is the judge once.** So one round with N players has N turns.
 3. **A turn:**
@@ -15,6 +15,7 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
    - `photo`: only when the judge has no photos left. They choose one or more, or use the camera; one is played and the rest is kept.
    - Photos can be added while waiting, from the gallery or with the camera: always in an infinite game, otherwise only when someone has too few. Unused ones move to the next game with "Nog een keer!".
    - `prompting`: everyone else sees it and writes a prompt saying what to change. Generation starts as soon as a player submits.
+   - When the time is up, phones send whatever is typed. The game goes on without those who wrote nothing, but always waits for images being made. A failed image gives that player 45 s for another try. When nobody has an image, the clock starts again. After an outage too.
    - `judging`: once everyone is done, the big screen and all phones show every result in a fullscreen swipeable gallery. The judge picks one favourite on their phone.
    - `result`: the winner is revealed and gets 1 point.
    - The big screen starts with the first result fullscreen and follows the judge, so every result gets the whole screen.
@@ -32,7 +33,8 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - After Start nobody needs the laptop (`server/flow.ts`). Its menu is only a backup.
   - Someone gone for 60 s is left out: another judge is chosen, or the finished images go on. Players who are away are called as judge last, and get 60 s to return. A judge who was skipped gets one more chance at the end of the round. If the judge leaves while choosing, the likes decide. They can come back at any time.
   - After 60 s in a phase, a majority of the others can vote to stop waiting for someone who is still connected.
-  - The result goes on when everyone taps "Verder", or after 40 s; the standings after 20 s. In an infinite game a majority can vote to stop.
+  - With a timer, that vote only opens when the time is up.
+  - The result goes on when everyone taps "Verder", or after 40 s; the laptop and phones show who has not tapped yet; the standings after 20 s. In an infinite game a majority can vote to stop.
   - When nobody is connected, the game pauses. After that everyone again gets 60 s to come back.
   - If the judge is already gone when judging starts, the others still get 60 s to like.
 - Someone who joins mid-game plays from the next turn.

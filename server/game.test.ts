@@ -16,7 +16,7 @@ function setup(names = ["An", "Bo", "Cas", "Dirk"], rounds: number | null = 1) {
   G.start(g, rounds, on);
   return { g, ps, on };
 }
-const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], voice: () => null, accounts: [], knownId: null, present: on, votes: { ready: null, skip: null, stop: null } });
+const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], voice: () => null, accounts: [], knownId: null, present: on, late: new Set<string>(), timeLeft: null, votes: { ready: null, skip: null, stop: null } });
 
 function toJudging(g: G.Game) {
   const t = G.currentTurn(g)!;

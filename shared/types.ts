@@ -37,6 +37,8 @@ export interface VoteView {
   count: number;
   needed: number;
   mine: boolean;
+  /** Who has not tapped yet. Only for "ready": the other votes stay anonymous. */
+  waiting: string[];
 }
 
 export interface Highlight {
@@ -71,7 +73,12 @@ export interface View {
   photos: { id: string; url: string }[];
   /** How many of those you need: your turns as judge that are left. Infinite game: one. Chain: one, to begin with. */
   photosWanted: number;
-  progress: { playerId: string; status: EntryStatus | "writing" }[];
+  /** late: their time to write is up. */
+  progress: { playerId: string; status: EntryStatus | "writing" | "late" }[];
+  /** Seconds to write a prompt, or null without a timer. */
+  promptSeconds: number | null;
+  /** Milliseconds left to write, for this client. */
+  timeLeft: number | null;
   mine: { id: string; status: EntryStatus; prompt: string; url: string | null; error: string | null } | null;
   entries: EntryView[];
   /** Entry the judge is looking at; the big screen follows. */
@@ -127,6 +134,7 @@ export type ClientMessage =
   /** Shown on the phones before the start, so everyone knows how many photos to choose. */
   | { t: "rounds"; rounds: number | null }
   | { t: "mode"; mode: Mode }
+  | { t: "timer"; seconds: number | null }
   | { t: "start"; rounds: number | null }
   | { t: "skip"; turn: number }
   | { t: "force"; turn: number }

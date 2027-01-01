@@ -54,6 +54,8 @@ export interface Game {
   /** Missing in games saved before there was a choice: classic. */
   mode?: Mode;
   rounds: number | null;
+  /** Time to write a prompt, null for no timer. Missing in older games: none. */
+  promptSeconds?: number | null;
   round: number;
   /** Players who have been the judge this round. */
   judged: string[];
@@ -65,10 +67,11 @@ export interface Game {
 export class GameError extends Error {}
 
 const uid = () => crypto.randomUUID();
+const PROMPT_SECONDS = 120;
 
 export function newGame(id: string, from?: Game): Game {
   const players = (from?.players ?? []).filter((p) => !p.removed).map((p) => ({ ...p, score: 0 }));
-  return { id, phase: "lobby", mode: from?.mode ?? "classic", rounds: from?.rounds ?? 1, round: 0, judged: [], players, turns: [] };
+  return { id, phase: "lobby", mode: from?.mode ?? "classic", rounds: from?.rounds ?? 1, promptSeconds: from?.promptSeconds === undefined ? PROMPT_SECONDS : from.promptSeconds, round: 0, judged: [], players, turns: [] };
 }
 
 export const active = (g: Game) => g.players.filter((p) => !p.removed);
@@ -120,6 +123,12 @@ export function setMode(g: Game, mode: Mode) {
   if (g.phase !== "lobby") return;
   if (mode !== "classic" && mode !== "chain") throw new GameError("Dit spel bestaat niet.");
   g.mode = mode;
+}
+
+export function setTimer(g: Game, seconds: number | null) {
+  if (g.phase !== "lobby") return;
+  if (seconds !== null && !(Number.isInteger(seconds) && seconds >= 10)) throw new GameError("Ongeldige tijd.");
+  g.promptSeconds = seconds;
 }
 
 // ---------- photo collections ----------
@@ -430,7 +439,7 @@ function audienceWinners(g: Game) {
 export function viewFor(
   g: Game,
   who: { playerId: string | null; host: boolean },
-  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null; votes: View["votes"]; present: Set<string> },
+  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null; votes: View["votes"]; present: Set<string>; late: Set<string>; timeLeft: number | null },
 ): View {
   const turn = currentTurn(g);
   const entryUrl = (id: string) => `/img/entry/${id}`;
@@ -463,8 +472,10 @@ export function viewFor(
     progress: turn && g.phase === "prompting"
       ? turn.participants
           .filter((id) => listed.some((p) => p.id === id))
-          .map((playerId) => ({ playerId, status: turn.entries.find((e) => e.playerId === playerId)?.status ?? "writing" }))
+          .map((playerId) => ({ playerId, status: ctx.late.has(playerId) ? "late" as const : turn.entries.find((e) => e.playerId === playerId)?.status ?? "writing" }))
       : [],
+    promptSeconds: g.promptSeconds ?? null,
+    timeLeft: ctx.timeLeft,
     mine: mine
       ? { id: mine.id, status: mine.status, prompt: mine.prompt, error: mine.error, url: mine.status === "done" ? entryUrl(mine.id) : null }
       : null,

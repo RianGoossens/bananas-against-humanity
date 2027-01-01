@@ -87,6 +87,8 @@ const play = {
   /** Sad trombone. */
   failed: () => [311, 293, 277, 233].forEach((f, i) => tone({ f, to: i === 3 ? f * 0.9 : f, at: i * 0.27, len: i === 3 ? 0.9 : 0.25, vol: 0.2, type: "sawtooth", wobble: i === 3 ? 6 : undefined })),
   reveal: () => { drumroll(0.4, 0.9); chord([C, E, G], 1.35, 0.8); noise({ at: 1.35, len: 0.7, vol: 0.25, f: 6000 }); },
+  /** The last seconds to write: tick, tock. */
+  tick: (left: number) => tone({ f: left % 2 ? 900 : 1200, len: 0.06, vol: left <= 3 ? 0.35 : 0.18, type: "square" }),
   slide: () => tone({ f: 700, to: 1000, len: 0.07, vol: 0.2, type: "sine" }),
   winner: () => { chord([C, E, G], 0, 0.16); chord([C, E, G], 0.18, 0.16); chord([C, E, G], 0.36, 0.16); chord([E, G, C2], 0.54, 1.1); noise({ at: 0.54, len: 0.9, vol: 0.25, f: 6000 }); },
   standings: () => { for (let i = 0; i < 6; i++) tone({ f: 260 + i * 60, to: 330 + i * 60, at: i * 0.3, len: 0.18, vol: 0.25 }); chord([C, E, G], 2.2, 0.8); },
@@ -195,6 +197,7 @@ function react(old: View, now: View) {
 export function useSounds(view: View | null, mutes: number) {
   const last = useRef<View | null>(null);
   const quietSince = useRef(Date.now());
+  const timeUp = useRef(0);
   const [running, setRunning] = useState(ctx.state === "running");
   const [muted, setMuted] = useState(false);
   const on = running && !muted;
@@ -217,6 +220,7 @@ export function useSounds(view: View | null, mutes: number) {
   useEffect(() => {
     const old = last.current;
     last.current = view;
+    timeUp.current = view?.timeLeft ? Date.now() + view.timeLeft : 0;
     if (view) announcer.preload(view.players.map((p) => p.voice));
     if (!old || !view || old === view) return;
     if (old.phase !== view.phase || old.turn !== view.turn) quietSince.current = Date.now();
@@ -233,6 +237,18 @@ export function useSounds(view: View | null, mutes: number) {
       quietSince.current = Date.now();
       for (const clip of slowpokes(last.current)) announcer.say([phrase("waiting"), clip]);
     }, 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+
+  useEffect(() => {
+    if (!on) return;
+    let said = 0;
+    const timer = setInterval(() => {
+      const left = Math.ceil((timeUp.current - Date.now()) / 1000);
+      if (left === said) return;
+      said = left;
+      if (left > 0 && left <= 10 && last.current?.progress.some((p) => p.status === "writing")) play.tick(left);
+    }, 100);
     return () => clearInterval(timer);
   }, [on]);
 

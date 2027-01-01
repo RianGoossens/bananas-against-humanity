@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ranking, type AccountView, type View } from "../shared/types.ts";
 import { cannons } from "./particles.ts";
 
@@ -39,8 +39,40 @@ export function Loader({ children }: { children?: React.ReactNode }) {
   );
 }
 
+/** Whole seconds left to write, or null without a timer. */
+export function useSecondsLeft(view: View) {
+  const end = useMemo(() => (view.timeLeft === null ? null : Date.now() + view.timeLeft), [view]);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (end === null) return;
+    const timer = setInterval(() => tick((n) => n + 1), 250);
+    return () => clearInterval(timer);
+  }, [end === null]);
+  return end === null ? null : Math.max(0, Math.ceil((end - Date.now()) / 1000));
+}
+
+export function Countdown({ view }: { view: View }) {
+  const left = useSecondsLeft(view);
+  if (left === null) return null;
+  return <p className={`countdown ${left <= 10 ? "hurry" : ""}`} role="timer">⏰ {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p>;
+}
+
+/** Who still has to tap "Verder". Shown once the first one has. */
+export function Stragglers({ view, max = Infinity }: { view: View; max?: number }) {
+  const { ready } = view.votes;
+  if (!ready?.count || !ready.waiting.length) return null;
+  const more = ready.waiting.length - max;
+  return (
+    <div className="stragglers">
+      <span>Wachten op</span>
+      {ready.waiting.slice(0, max).map((id) => <span key={id} className="chip"><Avatar player={playerOf(view, id)} /><b>{nameOf(view, id)}</b></span>)}
+      {more > 0 && <b>+{more}</b>}
+    </div>
+  );
+}
+
 export function Progress({ view }: { view: View }) {
-  const label = { writing: "✍️ typt…", making: "🍌 bezig…", done: "✅ klaar!", failed: "✍️ probeert opnieuw" };
+  const label = { writing: "✍️ typt…", making: "🍌 bezig…", done: "✅ klaar!", failed: "✍️ probeert opnieuw", late: "⏰ te laat" };
   return (
     <ul className="progress">
       {view.progress.map((p) => (

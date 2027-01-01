@@ -5,7 +5,7 @@ import { useEffects } from "./effects.ts";
 import { useGame } from "./net.ts";
 import { PRIZE_AT, useSounds } from "./sounds.ts";
 import { Doodles } from "./toys.tsx";
-import { Avatar, Loader, nameOf, names, playerOf, points, Progress, Ranking } from "./ui.tsx";
+import { Avatar, Countdown, Loader, nameOf, names, playerOf, points, Progress, Ranking, Stragglers } from "./ui.tsx";
 
 type Send = (m: ClientMessage) => void;
 type Sound = ReturnType<typeof useSounds>;
@@ -100,6 +100,12 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
             <button aria-label="Meer" disabled={rounds === null} onClick={() => setRounds(rounds! + 1)}>+</button>
             <button className={rounds === null ? "on" : ""} aria-pressed={rounds === null} onClick={() => setRounds(rounds === null ? 1 : null)}>Oneindig</button>
           </div>
+          <div className="rounds timer">
+            <span>⏰ Tijd per opdracht</span>
+            {[60, 120, 180, null].map((seconds) => (
+              <button key={seconds} className={view.promptSeconds === seconds ? "on" : ""} aria-pressed={view.promptSeconds === seconds} onClick={() => send({ t: "timer", seconds })}>{seconds ? `${seconds / 60} min` : "Geen"}</button>
+            ))}
+          </div>
           <button className="button primary" disabled={missing > 0} onClick={() => { document.documentElement.requestFullscreen?.().catch(() => {}); send({ t: "start", rounds }); }}>
             {missing > 0 ? `Nog ${missing} ${missing === 1 ? "speler" : "spelers"} nodig` : short.length ? "Toch starten" : "Start!"}
           </button>
@@ -135,6 +141,7 @@ function Game({ view, send, sound, url }: { view: View; send: Send; sound: Sound
           <aside>
             <h1>Verzin iets geks!</h1>
             <p className="owner"><Avatar player={playerOf(view, view.judgeId)} /><span><b>{judge}</b> is de jury</span></p>
+            {view.progress.some((p) => p.status === "writing" || p.status === "failed") && <Countdown view={view} />}
             <Progress view={view} />
             {view.progress.some((p) => p.status === "done") && (
               <button className="button small quiet" onClick={() => send({ t: "force", turn: view.turn })}>Niet meer wachten</button>
@@ -199,7 +206,12 @@ function bestColumns(count: number, ratio: number) {
 
 function NextButton({ view, send }: { view: View; send: Send }) {
   const { ready } = view.votes;
-  return <button className="button primary" onClick={() => send({ t: "next", turn: view.turn, phase: view.phase })}>Verder{ready && ` ${ready.count}/${ready.needed} 👍`}</button>;
+  return (
+    <>
+      <Stragglers view={view} max={5} />
+      <button className="button primary" onClick={() => send({ t: "next", turn: view.turn, phase: view.phase })}>Verder{ready && ` ${ready.count}/${ready.needed} 👍`}</button>
+    </>
+  );
 }
 
 /** All results: a grid, or one image fullscreen. Follows the judge while judging. */
