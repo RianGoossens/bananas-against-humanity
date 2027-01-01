@@ -47,6 +47,17 @@ export interface Highlight {
   playerId: string;
 }
 
+/** One result in the slideshow at the very end. */
+export interface Slide {
+  url: string;
+  photo: string;
+  continued: boolean;
+  playerId: string;
+  /** Also for someone who left and is no longer in the list of players. */
+  name: string;
+  likes: number;
+}
+
 /** Who got the most likes in the whole game, with their most liked photos, best first. */
 export interface AudienceWinner {
   playerId: string;
@@ -87,6 +98,8 @@ export interface View {
   highlights: Highlight[];
   /** Winner of the audience prize, several when tied. Only at the end. */
   audience: AudienceWinner[];
+  /** Every result of the game, for the big screen. Only at the end. */
+  slides: Slide[];
   /** Open votes. For a phone: only those it may take part in. */
   votes: Record<VoteKind, VoteView | null>;
   /** Who the game is waiting for. */

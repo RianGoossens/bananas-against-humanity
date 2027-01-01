@@ -219,7 +219,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .prize figcaption { display: flex; align-items: center; justify-content: center; gap: .6em; font-size: 1.6em; }
 .prize figcaption b { color: var(--banana); }
 .prize em { font-style: normal; font-weight: 800; white-space: nowrap; }
-.prize-again { position: absolute; left: 1.5em; top: 1.2em; }
+.prize-again { position: absolute; left: 1.5em; top: 1.2em; display: flex; gap: .6em; }
+.slides { position: fixed; inset: 0; z-index: 24; background: var(--pine-deep); animation: reveal .8s; }
+.slides .again { position: static; } .slides .stage > img { animation-duration: .8s; }
 
 .skip { position: sticky; bottom: 0; padding: .6rem 1.2rem calc(.8rem + env(safe-area-inset-bottom)); background: var(--pine-deep); z-index: 11; }
 .skip .button { width: 100%; }

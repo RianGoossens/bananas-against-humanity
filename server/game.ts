@@ -418,6 +418,9 @@ export function imageFile(g: Game, kind: string, id: string): string | null {
   return null;
 }
 
+/** The photo won an earlier turn. */
+const isContinued = (g: Game, t: Turn) => g.mode === "chain" && !!t.photo?.startsWith("turns/");
+
 const PRIZE_PHOTOS = 3;
 
 /** The most likes over the whole game, all photos added up. Skipped turns count too: their results were shown and liked. */
@@ -466,7 +469,7 @@ export function viewFor(
       voice: who.host ? ctx.voice(p) : null,
     })),
     photo: turn?.photo ? `/img/photo/${turn.photoId}` : null,
-    continued: g.mode === "chain" && !!turn?.photo?.startsWith("turns/"),
+    continued: !!turn && isContinued(g, turn),
     photos: me ? unused(me).map(({ id }) => ({ id, url: `/img/thumb/${id}` })) : [],
     photosWanted: me ? photosWanted(g, me) : 0,
     progress: turn && g.phase === "prompting"
@@ -494,6 +497,12 @@ export function viewFor(
         })
       : [],
     audience,
+    slides: g.phase === "final" && who.host
+      ? g.turns.flatMap((t) => t.entries.filter((e) => e.status === "done").map((e) => ({
+          url: entryUrl(e.id), photo: `/img/photo/${t.photoId}`, continued: isContinued(g, t), playerId: e.playerId,
+          name: g.players.find((p) => p.id === e.playerId)?.name ?? "Iemand", likes: e.likes?.length ?? 0,
+        })))
+      : [],
     votes: ctx.votes,
     waitingFor: waitingFor(g, ctx.present),
     warning: who.host ? ctx.warning : null,

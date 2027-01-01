@@ -23,7 +23,7 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
    - Waiting players (lobby, `photo`, `prompting`) can play on the big screen: emoji buttons, a drawing pad with their profile picture as the cursor, and a chat (`client/toys.tsx`). The server only passes this on to the big screens, with a limit per phone. Drawings and emoji are never stored; chat is.
    - A chat message pops up on the big screen with the sender's profile picture and is read aloud by a random Flemish voice (`CHAT_VOICES` in `server/voice.ts`). The clip is made when the big screen with sound asks for it, about 2 s, and never holds up the announcer.
 4. **Standings.** After every full round except the last: `standings` shows the scores so far on the laptop and phones.
-5. **End.** After the last round, or when the host presses stop: a fancy top 3 podium, everyone else listed beneath it. Then the player with the most likes over the whole game gets the "Publieksprijs", shown with their three most liked photos: honour only, no points; ties share it.
+5. **End.** After the last round, or when the host presses stop: a fancy top 3 podium, everyone else listed beneath it. Then the player with the most likes over the whole game gets the "Publieksprijs", shown with their three most liked photos: honour only, no points; ties share it. The big screen ends with a slideshow of every result in random order, which repeats until a new game.
 
 Defaults chosen by Claude, not specified by the user (easy to change):
 - Asked for by the user: prompts are private. Only the writer sees their own, while waiting; nobody else gets them, also not after the choice or at the end. The server does not send them. They stay in `data/`.

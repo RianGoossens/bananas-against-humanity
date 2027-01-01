@@ -1,5 +1,5 @@
 import QRCode from "qrcode";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MIN_PLAYERS, ranking, type ClientMessage, type View } from "../shared/types.ts";
 import { useEffects } from "./effects.ts";
 import { useGame } from "./net.ts";
@@ -282,17 +282,67 @@ function Wall({ view, send }: { view: View; send: Send }) {
   );
 }
 
+const SLIDE_MS = 6000;
+
+/** The list in random order, not starting with the one that was just shown. */
+function shuffled<T>(list: T[], last?: T) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  if (out.length > 1 && out[0] === last) out.push(out.shift()!);
+  return out;
+}
+
+/** Every result of the game, over and over. Each comes by once before any is repeated. */
+function Slideshow({ view, children }: { view: View; children: React.ReactNode }) {
+  // Nothing changes any more after the end, so the list from the start stays good.
+  const [{ order, index }, setState] = useState(() => ({ order: shuffled(view.slides), index: 0 }));
+  useEffect(() => {
+    const timer = setInterval(() => setState((s) => (s.index + 1 < s.order.length ? { ...s, index: s.index + 1 } : { order: shuffled(s.order, s.order[s.index]), index: 0 })), SLIDE_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const slide = order[index]!;
+  const next = order[index + 1];
+  return (
+    <div className="spotlight slides">
+      <div className="stage">
+        <img key={slide.url} src={slide.url} alt="Een resultaat" />
+        {next && <link rel="preload" as="image" href={next.url} />}
+        <figure className="before"><img src={slide.photo} alt="" /><figcaption>{slide.continued ? "Vorige" : "Origineel"}</figcaption></figure>
+      </div>
+      <footer>
+        <div className="maker" key={slide.url}><Avatar player={playerOf(view, slide.playerId)} /><b>{slide.name}</b></div>
+        {slide.likes > 0 && <em className="hearts">❤️ {slide.likes}</em>}
+        <span className="grow" />
+        {children}
+      </footer>
+    </div>
+  );
+}
+
 function Final({ view, send }: { view: View; send: Send }) {
   const list = ranking(view.players);
   const onPodium = list.filter((r) => r.rank <= 3 && r.player.score > 0);
   const rest = list.filter((r) => !onPodium.includes(r));
-  const [prize, setPrize] = useState(false);
   const hasPrize = view.audience.length > 0;
+  const hasSlides = view.slides.length > 0;
+  // Podium, audience prize, then the slideshow until someone starts a new game.
+  const [show, setShow] = useState<"podium" | "prize" | "slides">("podium");
+  const first = useRef(true);
+  const afterPrize = hasSlides ? "slides" : "podium";
   useEffect(() => {
-    if (!hasPrize) return;
-    const timers = [setTimeout(() => setPrize(true), PRIZE_AT * 1000), setTimeout(() => setPrize(false), (PRIZE_AT + 14) * 1000)];
-    return () => timers.forEach(clearTimeout);
-  }, [hasPrize]);
+    const [next, seconds] = show === "prize" ? [afterPrize, 14] as const
+      : show === "podium" && first.current && hasPrize ? ["prize", PRIZE_AT] as const
+      : show === "podium" && hasSlides ? ["slides", first.current ? 20 : 30] as const
+      : [null, 0] as const;
+    if (!next) return;
+    const timer = setTimeout(() => { first.current = false; setShow(next); }, seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [show, hasPrize, hasSlides]);
+  const open = (what: typeof show) => { first.current = false; setShow(what); };
+  const again = <button className="button small quiet again" onClick={() => send({ t: "newGame" })}>Nog een keer!</button>;
   return (
     <div className="final">
       <h1>{onPodium.length ? "De uitslag" : "Niemand heeft punten"}</h1>
@@ -323,8 +373,8 @@ function Final({ view, send }: { view: View; send: Send }) {
           ))}
         </div>
       )}
-      {prize && (
-        <div className="prize" onClick={() => setPrize(false)}>
+      {show === "prize" && (
+        <div className="prize" onClick={() => open(afterPrize)}>
           <h1>❤️ Publieksprijs</h1>
           <div className="prize-photos">
             {view.audience.map((w) => (
@@ -338,8 +388,17 @@ function Final({ view, send }: { view: View; send: Send }) {
           </div>
         </div>
       )}
-      {hasPrize && <button className="button small quiet prize-again" onClick={() => setPrize(true)}>❤️ Publieksprijs</button>}
-      <button className="button small quiet again" onClick={() => send({ t: "newGame" })}>Nog een keer!</button>
+      {show === "slides" && (
+        <Slideshow view={view}>
+          <button className="button small quiet" onClick={() => open("podium")}>De uitslag</button>
+          {again}
+        </Slideshow>
+      )}
+      <div className="prize-again">
+        {hasPrize && <button className="button small quiet" onClick={() => open("prize")}>❤️ Publieksprijs</button>}
+        {hasSlides && <button className="button small quiet" onClick={() => open("slides")}>🎞️ Alle foto's</button>}
+      </div>
+      {again}
     </div>
   );
 }

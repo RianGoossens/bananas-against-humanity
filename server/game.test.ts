@@ -453,3 +453,24 @@ test("the mode is only set in the lobby, asks for one photo, and stays for the n
   G.setMode(g, "classic");
   expect([g.mode, G.newGame("u", g).mode]).toEqual(["chain", "chain"]);
 });
+
+test("the slideshow at the end has every finished result, only for the big screen and without prompts", () => {
+  const { g, on } = setup();
+  const t = toJudging(g);
+  G.pick(g, t.judgeId, t.order[0]!);
+  const view = (host: boolean) => G.viewFor(g, { playerId: host ? null : t.judgeId, host }, ctx(on));
+  expect(view(true).slides).toEqual([]);
+  G.next(g, on);
+  const t2 = G.currentTurn(g)!;
+  photo(g, t2.judgeId);
+  const [a, b] = t2.participants as [string, string];
+  G.finishEntry(g, G.submitPrompt(g, a, "geheim")!.id, 1, { file: "y.jpg" });
+  G.finishEntry(g, G.submitPrompt(g, b, "geheim")!.id, 1, { error: "nee" });
+  G.remove(g, a, on);
+  G.stop(g);
+  const { slides } = view(true);
+  expect(slides.length).toBe(4);
+  expect(slides.at(-1)).toMatchObject({ playerId: a, name: g.players.find((p) => p.id === a)!.name, continued: false });
+  expect(JSON.stringify(slides)).not.toContain("geheim");
+  expect(view(false).slides).toEqual([]);
+});
