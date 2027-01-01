@@ -16,7 +16,7 @@ function setup(names = ["An", "Bo", "Cas", "Dirk"], rounds: number | null = 1) {
   G.start(g, rounds, on);
   return { g, ps, on };
 }
-const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], voice: () => null, accounts: [], knownId: null, present: on, late: new Set<string>(), timeLeft: null, votes: { ready: null, skip: null, stop: null } });
+const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], voice: () => null, accounts: [], knownId: null, present: on, late: new Set<string>(), timeLeft: null, sound: false, votes: { ready: null, skip: null, stop: null } });
 
 function toJudging(g: G.Game) {
   const t = G.currentTurn(g)!;
@@ -227,7 +227,7 @@ test("an image that is still being made is waited for, even if its player left",
 });
 
 test("ties share a rank", () => {
-  const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, voice: null, connected: true, photos: 0 });
+  const p = (name: string, score: number) => ({ id: name, name, score, avatar: null, voice: null, connected: true, photos: 0, silenced: false });
   expect(ranking([p("a", 1), p("b", 3), p("c", 3), p("d", 0)]).map((r) => r.rank)).toEqual([1, 1, 3, 4]);
 });
 
@@ -473,4 +473,60 @@ test("the slideshow at the end has every finished result, only for the big scree
   expect(slides.at(-1)).toMatchObject({ playerId: a, name: g.players.find((p) => p.id === a)!.name, continued: false });
   expect(JSON.stringify(slides)).not.toContain("geheim");
   expect(view(false).slides).toEqual([]);
+});
+
+test("the first player leads, and someone else takes over when they are removed", () => {
+  const { g, ps, on } = setup();
+  const [an, bo, cas] = ps as [G.Player, G.Player, G.Player];
+  expect(G.adminOf(g)).toBe(an.id);
+  on.delete(bo.id);
+  G.remove(g, an.id, on);
+  expect(G.adminOf(g)).toBe(cas.id); // Bo is not around
+  G.join(g, "An", an.token, on);
+  expect(G.adminOf(g)).toBe(cas.id);
+  G.setAdmin(g, bo.id);
+  G.setAdmin(g, "nobody");
+  G.stop(g);
+  expect(G.adminOf(G.newGame("next", g))).toBe(bo.id);
+});
+
+test("the leader can move on in every phase", () => {
+  const { g, ps, on } = setup();
+  const first = G.currentTurn(g)!.judgeId;
+  G.goOn(g, on); // no photo chosen: another judge
+  expect([g.phase, G.currentTurn(g)!.judgeId === first]).toEqual(["photo", false]);
+  const t = G.currentTurn(g)!;
+  photo(g, t.judgeId);
+  expect(() => G.goOn(g, on)).toThrow("Er is nog geen foto klaar.");
+  const [a, b] = t.participants as [string, string];
+  G.finishEntry(g, G.submitPrompt(g, a, "x")!.id, 1, { file: "x.jpg" });
+  G.submitPrompt(g, b, "x");
+  G.goOn(g, on);
+  expect([g.phase, t.order.length]).toEqual(["judging", 1]);
+  G.goOn(g, on);
+  expect([g.phase, t.winner]).toEqual(["result", t.order[0]!]);
+  G.goOn(g, on);
+  expect(g.turns.length).toBe(3);
+  expect(ps.length).toBe(4);
+});
+
+test("being silenced lasts into the next game, and others do not see it", () => {
+  const { g, ps, on } = setup();
+  G.silence(g, ps[2]!.id, true);
+  const seenBy = (i: number) => G.viewFor(g, { playerId: ps[i]!.id, host: false }, ctx(on)).players[2]!.silenced;
+  expect([seenBy(0), seenBy(1), seenBy(2)]).toEqual([true, false, true]);
+  const again = G.newGame("next", g);
+  expect(again.players[2]!.silenced).toBe(true);
+  G.silence(again, ps[2]!.id, false);
+  expect(again.players[2]!.silenced).toBe(false);
+});
+
+test("photos are ready when everyone has one per round", () => {
+  const g = G.newGame("t");
+  const ps = ["An", "Bo"].map((n) => G.join(g, n, null, new Set()));
+  G.setRounds(g, 2);
+  for (const p of ps) G.addPhoto(p, crypto.randomUUID(), "a");
+  expect(G.photosReady(g)).toBe(false);
+  for (const p of ps) G.addPhoto(p, crypto.randomUUID(), "b");
+  expect(G.photosReady(g)).toBe(true);
 });

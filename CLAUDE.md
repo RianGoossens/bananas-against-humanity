@@ -30,6 +30,7 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - One prompt per turn, no rerolls. A failed or refused generation lets the player try again.
 - Results are anonymous and shuffled until the judge has chosen.
 - Ties share a rank.
+- **Spelleider** (`client/admin.tsx`): the first player to join, until the laptop or the leader chooses someone else. Their phone can do all host actions, move on at any moment (`goOn`), silence players (no drawing, chat or emoji; lasts until switched on again, also in the next game), and operate the big screen (`remote`: sound, and what it shows at the end). Only the leader starts while photos are missing; the laptop can when the leader is not connected.
 - After Start nobody needs the laptop (`server/flow.ts`). Its menu is only a backup.
   - Someone gone for 60 s is left out: another judge is chosen, or the finished images go on. Players who are away are called as judge last, and get 60 s to return. A judge who was skipped gets one more chance at the end of the round. If the judge leaves while choosing, the likes decide. They can come back at any time.
   - After 60 s in a phase, a majority of the others can vote to stop waiting for someone who is still connected.
@@ -46,20 +47,20 @@ Defaults chosen by Claude, not specified by the user (easy to change):
 - TypeScript and React, bundled by Bun through HTML imports. Two views: `/` for the big screen, `/speel` for phones.
 - `qrcode` for the join code. `sharp` makes the small JPEG versions of results.
 - No database: files on disk.
-- Audio is in Git LFS. Users get a release: `.github/workflows/release.yml` builds the zip, plays a turn with it on Linux, Mac and Windows (`scripts/smoke.ts`), and publishes it from the "Run workflow" button or for a `v*` tag. New files for developers only need `export-ignore` in `.gitattributes`.
+- Audio is in Git LFS. Users get a release: `.github/workflows/release.yml` builds the zip, plays a turn with it on Linux, Mac and Windows (`scripts/smoke.ts`), and publishes it from the "Run workflow" button or for a `v*` tag. Every release needs a section in `CHANGELOG.md` with the version as its title, written for players; it becomes the release notes, and the workflow fails without it. New files for developers only need `export-ignore` in `.gitattributes`.
 
 `./run.sh` is what the user starts on the laptop (CachyOS): checks, key, firewall, keep awake, restart after a crash. `./run.sh mock` is free. It also runs on Mac, so keep it working in bash 3.2. Windows uses `run.cmd`, which starts `run.ps1` (plain ASCII, PowerShell 5.1). Keep the two in step.
 
 Commands: `bun install`, `bun start`, `bun run mock` (free fake images), `bun run dev` (reloads), `bun test`, `bun run typecheck`. `NEW_GAME=1 bun start` ignores the saved game; `PUBLIC_URL` sets a tunnel address for the QR code.
 
-Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop, `index.html`), `client/phone.tsx` (`speel.html`, without the sound code), `client/net.ts`, `client/camera.ts` (phones whose camera closes the page), `client/sounds.ts` (synthesised effects, laptop only), `client/announcer.ts` (voice clips), `client/particles.ts` (canvas engine), `client/effects.ts` (when they fire), `client/toys.tsx` (playing while waiting); `server/accounts.ts`, `server/voice.ts`; `assets/voice/` (committed lines); `shared/types.ts`; `data/` (gitignored).
+Layout: `server/game.ts` (pure rules), `server/index.ts` (HTTP, sockets), `server/images.ts`, `server/store.ts`; `client/screen.tsx` (laptop, `index.html`), `client/phone.tsx` (`speel.html`, without the sound code), `client/net.ts`, `client/camera.ts` (phones whose camera closes the page), `client/sounds.ts` (synthesised effects, laptop only), `client/announcer.ts` (voice clips), `client/particles.ts` (canvas engine), `client/effects.ts` (when they fire), `client/toys.tsx` (playing while waiting), `client/admin.tsx` (the leader's panel); `server/accounts.ts`, `server/voice.ts`; `assets/voice/` (committed lines); `shared/types.ts`; `data/` (gitignored).
 
 ## Architecture rules
 
 - **The server owns all game state.** Clients send intents and render the state they receive. Keep the game logic a pure state machine, separate from sockets and disk, so it can be unit tested.
 - **Never send secrets to clients**: not the API key, nor who made which result before the judge has chosen, nor ever the prompts of others.
 - **Reconnecting must work.** Phones lock, switch apps and drop Wi-Fi constantly. Keep a player token in `localStorage`; on reconnect send the full current state. A server restart should restore the game from disk.
-- **Only the laptop is the host**: host actions need a loopback connection to `localhost`. Other devices opening `/` go to `/speel`.
+- **Only the laptop is the host**: this needs a loopback connection to `localhost`. Other devices opening `/` go to `/speel`. Host actions are also open to one player, the leader ("spelleider", `adminId`).
 - **Validate that the sender may do the action**: only the judge picks, only in the right phase.
 
 ## Accounts and announcer

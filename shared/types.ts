@@ -16,6 +16,8 @@ export interface PlayerView {
   connected: boolean;
   /** How many photos they still have ready for their turns as judge. */
   photos: number;
+  /** May not draw, chat or send emoji. Only the laptop, the leader and the player get to know. */
+  silenced: boolean;
 }
 
 export type AccountView = Pick<PlayerView, "id" | "name" | "avatar">;
@@ -70,6 +72,10 @@ export interface View {
   gameId: string;
   meId: string | null;
   host: boolean;
+  /** The player who leads the game from their phone. */
+  adminId: string | null;
+  /** Whether a big screen plays sound. */
+  sound: boolean;
   phase: Phase;
   mode: Mode;
   rounds: number | null;
@@ -128,6 +134,9 @@ export type ToyMessage =
   /** `voice`: clip of the message being read, made when it is fetched. */
   | { t: "chat"; playerId: string; id: string; text: string; voice: string | null };
 
+export const REMOTE = ["sound", "podium", "prize", "slides"] as const;
+export type Remote = (typeof REMOTE)[number];
+
 export type ClientMessage =
   | { t: "hello"; token: string | null; host: boolean }
   | { t: "join"; name: string; token: string | null }
@@ -154,8 +163,13 @@ export type ClientMessage =
   | { t: "stop" }
   | { t: "remove"; id: string }
   | { t: "newGame" }
-  /** This big screen plays the sound now. */
-  | { t: "sound" }
+  /** Move on now, whatever the phase is waiting for. */
+  | { t: "goOn"; turn: number; phase: Phase }
+  | { t: "silence"; id: string; on: boolean }
+  | { t: "admin"; id: string }
+  | { t: "remote"; what: Remote }
+  /** Whether this big screen plays the sound. */
+  | { t: "sound"; on: boolean }
   | { t: "ping" };
 
 export type ServerMessage =
@@ -165,6 +179,8 @@ export type ServerMessage =
   | { t: "error"; msg: string }
   /** Another big screen took over the sound. */
   | { t: "mute" }
+  /** The leader operates the big screen. */
+  | { t: "remote"; what: Remote }
   | { t: "pong" };
 
 export interface Ranked {

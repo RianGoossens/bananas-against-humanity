@@ -1,8 +1,9 @@
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import { MIN_PLAYERS, ranking, type ClientMessage, type View } from "../shared/types.ts";
+import { PlayerRows, Setup, shortOfPhotos } from "./admin.tsx";
 import { useEffects } from "./effects.ts";
-import { useGame } from "./net.ts";
+import { useGame, type GameClient } from "./net.ts";
 import { PRIZE_AT, useSounds } from "./sounds.ts";
 import { Doodles } from "./toys.tsx";
 import { Avatar, Countdown, Loader, nameOf, names, playerOf, points, Progress, Ranking, Stragglers } from "./ui.tsx";
@@ -11,11 +12,12 @@ type Send = (m: ClientMessage) => void;
 type Sound = ReturnType<typeof useSounds>;
 
 export function Screen() {
-  const { view, online, error, mutes, toys, send } = useGame(true);
+  const { view, online, error, mutes, toys, remote, send } = useGame(true);
   const [urlIndex, setUrlIndex] = useState(0);
   const sound = useSounds(view, mutes);
   // Two open tabs would both talk, so the last one with sound keeps it.
-  useEffect(() => { if (sound.on && online) send({ t: "sound" }); }, [sound.on, online, send]);
+  useEffect(() => { if (online) send({ t: "sound", on: sound.on }); }, [sound.on, online, send]);
+  remote.current.sound = sound.toggle;
   useStayAwake();
   useEffects(view);
   if (!view) return <div className="screen"><Loader>Verbinden…</Loader></div>;
@@ -24,7 +26,7 @@ export function Screen() {
     <div className={`screen phase-${view.phase}`}>
       {view.phase === "lobby"
         ? <Lobby view={view} send={send} sound={sound} url={url} onOtherUrl={() => setUrlIndex(urlIndex + 1)} />
-        : <Game view={view} send={send} sound={sound} url={url} />}
+        : <Game view={view} send={send} sound={sound} url={url} remote={remote} />}
       <Doodles view={view} toys={toys} read={sound.read} />
       {view.warning && <div className="toast">{view.warning}</div>}
       {!online && <div className="toast">Verbinding met het spel kwijt. Draait het programma nog?</div>}
@@ -55,11 +57,12 @@ const shortUrl = (url: string) => url.replace(/^https?:\/\//, "");
 
 function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send; sound: Sound; url: string; onOtherUrl: () => void }) {
   const { rounds } = view;
-  const setRounds = (rounds: number | null) => send({ t: "rounds", rounds });
-  // They can choose during the game too, so this never blocks the start.
   const chain = view.mode === "chain";
   const needed = chain ? 1 : rounds;
-  const short = view.players.filter((p) => p.photos < (needed ?? 1));
+  const short = shortOfPhotos(view);
+  const admin = playerOf(view, view.adminId);
+  // Only the leader starts without everyone's photos, unless they are not around.
+  const held = short.length > 0 && !!admin?.connected;
   const missing = MIN_PLAYERS - view.players.length;
   return (
     <div className="lobby">
@@ -81,33 +84,17 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
               <Avatar player={p} />
               {p.name}
               <small className={short.includes(p) ? "" : "enough"}>📷 {p.photos}{needed !== null && `/${needed}`}</small>
+              <button className={`remove crown-pick ${p.id === view.adminId ? "on" : ""}`} aria-label={`${p.name} spelleider maken`} title="Spelleider" onClick={() => send({ t: "admin", id: p.id })}>👑</button>
               <button className="remove" aria-label={`${p.name} verwijderen`} onClick={() => send({ t: "remove", id: p.id })}>×</button>
             </li>
           ))}
         </ul>
-        {short.length > 0 && <p className="short">📷 Nog {chain ? "een foto" : "foto's"} kiezen op je telefoon: <b>{names(short.map((p) => p.name))}</b></p>}
+        {short.length > 0 && <p className="short">📷 Nog {chain ? "een foto" : "foto's"} kiezen op je telefoon: <b>{names(short.map((p) => p.name))}</b>{held && missing <= 0 && <> · 👑 {admin!.name} kan toch starten</>}</p>}
         {chain && <p className="mode-hint">{rounds === 1 ? "🔗 Kies minstens 2 rondes voor een ketting" : "🔗 De winnende foto komt de volgende ronde terug"}</p>}
         <div className="setup">
-          <div className="rounds modes">
-            {([["classic", "Klassiek"], ["chain", "Kettingspel"]] as const).map(([mode, name]) => (
-              <button key={mode} className={view.mode === mode ? "on" : ""} aria-pressed={view.mode === mode} onClick={() => send({ t: "mode", mode })}>{name}</button>
-            ))}
-          </div>
-          <div className="rounds">
-            <span>Rondes</span>
-            <button aria-label="Minder" disabled={rounds === null || rounds <= 1} onClick={() => setRounds(rounds! - 1)}>−</button>
-            <b>{rounds ?? "∞"}</b>
-            <button aria-label="Meer" disabled={rounds === null} onClick={() => setRounds(rounds! + 1)}>+</button>
-            <button className={rounds === null ? "on" : ""} aria-pressed={rounds === null} onClick={() => setRounds(rounds === null ? 1 : null)}>Oneindig</button>
-          </div>
-          <div className="rounds timer">
-            <span>⏰ Tijd per opdracht</span>
-            {[60, 120, 180, null].map((seconds) => (
-              <button key={seconds} className={view.promptSeconds === seconds ? "on" : ""} aria-pressed={view.promptSeconds === seconds} onClick={() => send({ t: "timer", seconds })}>{seconds ? `${seconds / 60} min` : "Geen"}</button>
-            ))}
-          </div>
-          <button className="button primary" disabled={missing > 0} onClick={() => { document.documentElement.requestFullscreen?.().catch(() => {}); send({ t: "start", rounds }); }}>
-            {missing > 0 ? `Nog ${missing} ${missing === 1 ? "speler" : "spelers"} nodig` : short.length ? "Toch starten" : "Start!"}
+          <Setup view={view} send={send} />
+          <button className="button primary" disabled={missing > 0 || held} onClick={() => { document.documentElement.requestFullscreen?.().catch(() => {}); send({ t: "start", rounds }); }}>
+            {missing > 0 ? `Nog ${missing} ${missing === 1 ? "speler" : "spelers"} nodig` : held ? "Wachten op foto's" : short.length ? "Toch starten" : "Start!"}
           </button>
           {!sound.on && <button className="button small quiet" onClick={sound.toggle}>🔊 Geluid aan</button>}
         </div>
@@ -116,7 +103,7 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
   );
 }
 
-function Game({ view, send, sound, url }: { view: View; send: Send; sound: Sound; url: string }) {
+function Game({ view, send, sound, url, remote }: { view: View; send: Send; sound: Sound; url: string; remote: GameClient["remote"] }) {
   const judge = nameOf(view, view.judgeId);
   return (
     <>
@@ -157,7 +144,7 @@ function Game({ view, send, sound, url }: { view: View; send: Send; sound: Sound
           <NextButton view={view} send={send} />
         </div>
       )}
-      {view.phase === "final" && <Final view={view} send={send} />}
+      {view.phase === "final" && <Final view={view} send={send} remote={remote} />}
     </>
   );
 }
@@ -177,9 +164,7 @@ function Menu({ view, send, sound }: { view: View; send: Send; sound: Sound }) {
           <button onClick={() => act("Deze beurt overslaan? Niemand krijgt dan punten.", { t: "skip", turn: view.turn })}>Beurt overslaan</button>
           <button onClick={() => act("Stoppen en de uitslag tonen?", { t: "stop" })}>Stoppen en uitslag tonen</button>
           <hr />
-          {view.players.map((p) => (
-            <button key={p.id} onClick={() => act(`${p.name} uit het spel halen?`, { t: "remove", id: p.id })}>{p.name} verwijderen</button>
-          ))}
+          <PlayerRows view={view} send={send} />
         </div>
       )}
     </div>
@@ -322,7 +307,7 @@ function Slideshow({ view, children }: { view: View; children: React.ReactNode }
   );
 }
 
-function Final({ view, send }: { view: View; send: Send }) {
+function Final({ view, send, remote }: { view: View; send: Send; remote: GameClient["remote"] }) {
   const list = ranking(view.players);
   const onPodium = list.filter((r) => r.rank <= 3 && r.player.score > 0);
   const rest = list.filter((r) => !onPodium.includes(r));
@@ -342,6 +327,13 @@ function Final({ view, send }: { view: View; send: Send }) {
     return () => clearTimeout(timer);
   }, [show, hasPrize, hasSlides]);
   const open = (what: typeof show) => { first.current = false; setShow(what); };
+  useEffect(() => {
+    const now = remote.current;
+    now.podium = () => open("podium");
+    now.prize = () => { if (hasPrize) open("prize"); };
+    now.slides = () => { if (hasSlides) open("slides"); };
+    return () => { delete now.podium; delete now.prize; delete now.slides; };
+  }, [hasPrize, hasSlides]);
   const again = <button className="button small quiet again" onClick={() => send({ t: "newGame" })}>Nog een keer!</button>;
   return (
     <div className="final">

@@ -22,6 +22,8 @@ export interface Player {
   removed: boolean;
   /** Used ones stay listed, so they cannot come back. Missing in older games. */
   photos?: Photo[];
+  /** May not draw, chat or send emoji until the leader allows it again. */
+  silenced?: boolean;
 }
 export interface Entry {
   id: string;
@@ -51,6 +53,8 @@ export interface Turn {
 export interface Game {
   id: string;
   phase: Phase;
+  /** The player who leads from their phone. Read it with adminOf(). */
+  adminId?: string | null;
   /** Missing in games saved before there was a choice: classic. */
   mode?: Mode;
   rounds: number | null;
@@ -71,10 +75,19 @@ const PROMPT_SECONDS = 120;
 
 export function newGame(id: string, from?: Game): Game {
   const players = (from?.players ?? []).filter((p) => !p.removed).map((p) => ({ ...p, score: 0 }));
-  return { id, phase: "lobby", mode: from?.mode ?? "classic", rounds: from?.rounds ?? 1, promptSeconds: from?.promptSeconds === undefined ? PROMPT_SECONDS : from.promptSeconds, round: 0, judged: [], players, turns: [] };
+  return { id, phase: "lobby", adminId: from && adminOf(from), mode: from?.mode ?? "classic", rounds: from?.rounds ?? 1, promptSeconds: from?.promptSeconds === undefined ? PROMPT_SECONDS : from.promptSeconds, round: 0, judged: [], players, turns: [] };
 }
 
 export const active = (g: Game) => g.players.filter((p) => !p.removed);
+/** The first player to join leads, until someone else is chosen. */
+export const adminOf = (g: Game): string | null => (active(g).find((p) => p.id === g.adminId) ?? active(g)[0])?.id ?? null;
+export function setAdmin(g: Game, id: unknown) {
+  if (active(g).some((p) => p.id === id)) g.adminId = id as string;
+}
+export function silence(g: Game, id: unknown, on: boolean) {
+  const player = active(g).find((p) => p.id === id);
+  if (player) player.silenced = on;
+}
 export const currentTurn = (g: Game): Turn | undefined => (g.phase === "lobby" ? undefined : g.turns.at(-1));
 export const byToken = (g: Game, token: string | null | undefined) =>
   token ? g.players.find((p) => p.token === token && !p.removed) : undefined;
@@ -89,6 +102,8 @@ export function join(g: Game, rawName: unknown, token: string | null, connected:
     if (!known && g.phase !== "lobby" && !connected.has(same.id)) return same;
     throw new GameError("Die naam is al bezet. Kies een andere.");
   }
+  // Kept, so someone who was removed does not lead again when they return.
+  g.adminId = adminOf(g);
   if (known) {
     known.name = name;
     known.removed = false;
@@ -102,6 +117,7 @@ export function join(g: Game, rawName: unknown, token: string | null, connected:
 /** Someone who played before takes their account, in this game or a new one. */
 export function rejoin(g: Game, account: Pick<Player, "id" | "token" | "name" | "avatar">, connected: Set<string>): Player {
   if (connected.has(account.id)) throw new GameError(`${account.name} speelt al mee op een andere telefoon.`);
+  g.adminId = adminOf(g);
   const known = g.players.find((p) => p.id === account.id);
   if (known) {
     known.removed = false;
@@ -178,6 +194,9 @@ function turnsLeft(g: Game, p: Player) {
   if (g.rounds === null) return 1;
   return g.phase === "lobby" ? g.rounds : g.rounds - g.round + (g.judged.includes(p.id) ? 0 : 1);
 }
+
+/** Whether everyone has the photos they need to start. */
+export const photosReady = (g: Game) => active(g).every((p) => unused(p).length >= photosWanted(g, p));
 
 /** Starts the turn with a random photo of the judge, or the next link of their chain. False when they have none. */
 function playNext(g: Game, turn: Turn) {
@@ -386,6 +405,13 @@ export function next(g: Game, present: Set<string>) {
   beginTurn(g, present);
 }
 
+/** The leader: move on now, whatever the game is waiting for. */
+export function goOn(g: Game, present: Set<string>) {
+  if (g.phase === "prompting" && !hasResult(g)) throw new GameError("Er is nog geen foto klaar.");
+  if (g.phase === "result" || g.phase === "standings") next(g, present);
+  else stopWaiting(g, present);
+}
+
 /** Host: abandon this turn without points. */
 export function skip(g: Game, connected: Set<string>) {
   if (g.phase === "standings") return next(g, connected);
@@ -400,6 +426,8 @@ export function remove(g: Game, playerId: string, connected: Set<string>) {
   const player = active(g).find((p) => p.id === playerId);
   if (!player) return;
   player.removed = true;
+  if (g.adminId === playerId) g.adminId = active(g).find((p) => connected.has(p.id))?.id ?? null;
+  g.adminId = adminOf(g);
   if (currentTurn(g)?.judgeId === playerId && ["photo", "prompting", "judging"].includes(g.phase)) return beginTurn(g, connected);
   if (g.phase === "prompting" && active(g).length < 2 && !hasResult(g)) return beginTurn(g, connected);
   checkAllDone(g);
@@ -442,7 +470,7 @@ function audienceWinners(g: Game) {
 export function viewFor(
   g: Game,
   who: { playerId: string | null; host: boolean },
-  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null; votes: View["votes"]; present: Set<string>; late: Set<string>; timeLeft: number | null },
+  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null; votes: View["votes"]; present: Set<string>; late: Set<string>; timeLeft: number | null; sound: boolean },
 ): View {
   const turn = currentTurn(g);
   const entryUrl = (id: string) => `/img/entry/${id}`;
@@ -457,6 +485,8 @@ export function viewFor(
     gameId: g.id,
     meId: who.playerId,
     host: who.host,
+    adminId: adminOf(g),
+    sound: ctx.sound,
     phase: g.phase,
     mode: g.mode ?? "classic",
     rounds: g.rounds,
@@ -465,6 +495,7 @@ export function viewFor(
     judgeId: turn?.judgeId ?? null,
     players: listed.map((p) => ({
       id: p.id, name: p.name, score: p.score, connected: ctx.connected.has(p.id), photos: unused(p).length,
+      silenced: !!p.silenced && (who.host || p.id === who.playerId || adminOf(g) === who.playerId),
       avatar: p.avatar ? `/img/avatar/${p.id}?v=${p.avatar}` : null,
       voice: who.host ? ctx.voice(p) : null,
     })),

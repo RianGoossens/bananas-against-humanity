@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
-import { CHAT_EVERY, CHAT_LENGTH, FUN, TOY_PHASES, type ClientMessage, type Point, type ServerMessage, type ToyMessage } from "../shared/types.ts";
+import { CHAT_EVERY, CHAT_LENGTH, FUN, REMOTE, TOY_PHASES, type ClientMessage, type Point, type ServerMessage, type ToyMessage } from "../shared/types.ts";
 import screenPage from "../client/index.html";
 import phonePage from "../client/speel.html";
 import { accounts, avatarPath, remember } from "./accounts.ts";
@@ -26,6 +26,9 @@ type Socket = ServerWebSocket<SocketData>;
 const sockets = new Set<Socket>();
 const connected = new Set<string>();
 const flow = new Flow(connected);
+/** The big screen that plays the sound, and the last one that did. */
+let speaker: Socket | null = null;
+let lastSpeaker: Socket | null = null;
 let warning: string | null = null;
 
 const restored = process.env.NEW_GAME === "1" ? null : loadLatest();
@@ -48,7 +51,7 @@ const send = (ws: Socket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
 function broadcast() {
   const ctx = {
-    connected, warning, present: flow.counting(game), late: flow.late(game), joinUrls: joinUrls(),
+    connected, warning, present: flow.counting(game), late: flow.late(game), sound: !!speaker, joinUrls: joinUrls(),
     // The version makes the browser fetch a new clip after a rename.
     voice: (p: G.Player) => (nameClip(p.name) ? `/voice/name/${p.id}?v=${encodeURIComponent(p.name)}` : null),
     accounts: accounts
@@ -202,12 +205,16 @@ function keepPhotos(from: string) {
       }
 }
 
-const HOST_ACTIONS = new Set(["next", "rounds", "mode", "timer", "start", "skip", "force", "stop", "remove", "newGame", "sound"]);
+/** For the laptop, and for the player who leads the game. */
+const HOST_ACTIONS = new Set(["next", "goOn", "rounds", "mode", "timer", "start", "skip", "force", "stop", "remove", "newGame", "silence", "admin", "remote"]);
 
 function handle(ws: Socket, m: ClientMessage) {
   const me = ws.data.playerId;
   const host = ws.data.host;
-  if (HOST_ACTIONS.has(m.t) && !host) throw new G.GameError("Dat kan alleen op het grote scherm.");
+  const admin = G.adminOf(game);
+  if (HOST_ACTIONS.has(m.t) && !host && !(me && me === admin)) throw new G.GameError("Dat kan alleen de spelleider.");
+  const by = host ? "laptop" : me;
+  const silenced = !!game.players.find((p) => p.id === me)?.silenced;
   if ("turn" in m && m.turn !== game.turns.length) return; // late or double click
   if ("phase" in m && m.phase !== game.phase) return;
 
@@ -215,8 +222,30 @@ function handle(ws: Socket, m: ClientMessage) {
     case "ping":
       return send(ws, { t: "pong" });
     case "sound":
-      for (const s of sockets) if (s !== ws && s.data.host) send(s, { t: "mute" });
+      if (!host) return;
+      if (m.on) {
+        speaker = lastSpeaker = ws;
+        for (const s of sockets) if (s !== ws && s.data.host) send(s, { t: "mute" });
+      } else if (speaker === ws) speaker = null;
+      else return;
+      return broadcast();
+    case "remote": {
+      if (!REMOTE.includes(m.what)) return;
+      const screens = [...sockets].filter((s) => s.data.host);
+      // Only one screen plays sound, so only that one switches it.
+      const one = speaker ?? screens.find((s) => s === lastSpeaker) ?? screens[0];
+      for (const s of m.what === "sound" ? (one ? [one] : []) : screens) send(s, { t: "remote", what: m.what });
       return;
+    }
+    case "goOn":
+      G.goOn(game, flow.present(game));
+      return changed("go_on", { by });
+    case "silence":
+      G.silence(game, m.id, m.on === true);
+      return changed("silence", { by, playerId: m.id, on: m.on === true });
+    case "admin":
+      G.setAdmin(game, m.id);
+      return changed("admin", { by, playerId: m.id });
     case "hello": {
       ws.data.host = m.host === true && ws.data.mayHost;
       ws.data.playerId = ws.data.host ? null : (G.byToken(game, m.token)?.id ?? null);
@@ -272,10 +301,10 @@ function handle(ws: Socket, m: ClientMessage) {
       if (me && G.like(game, me, m.id, m.on === true)) changed("like", { playerId: me, entryId: m.id, on: m.on === true });
       return;
     case "fun":
-      if (me && FUN.includes(m.emoji)) toy(ws, 6, { t: "fun", playerId: me, emoji: m.emoji });
+      if (me && !silenced && FUN.includes(m.emoji)) toy(ws, 6, { t: "fun", playerId: me, emoji: m.emoji });
       return;
     case "draw": {
-      if (!me || !Array.isArray(m.points)) return;
+      if (!me || silenced || !Array.isArray(m.points)) return;
       const inside = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1;
       const points = m.points.slice(0, 60).filter((p): p is Point => Array.isArray(p) && p.length === 2 && p.every(inside));
       return toy(ws, 1, { t: "draw", playerId: me, points, end: m.end === true });
@@ -284,7 +313,7 @@ function handle(ws: Socket, m: ClientMessage) {
       const text = [...String(m.text ?? "").replace(/[\s\p{Cc}]+/gu, " ").trim()].slice(0, CHAT_LENGTH).join("");
       const now = Date.now();
       // A little slack: two messages can arrive closer together than they were sent.
-      if (!me || !text || !TOY_PHASES.includes(game.phase) || now - ws.data.chatAt < CHAT_EVERY - 500) return;
+      if (!me || silenced || !text || !TOY_PHASES.includes(game.phase) || now - ws.data.chatAt < CHAT_EVERY - 500) return;
       ws.data.chatAt = now;
       const id = crypto.randomUUID();
       const voice = canSay(text);
@@ -312,27 +341,30 @@ function handle(ws: Socket, m: ClientMessage) {
       G.setTimer(game, m.seconds);
       return changed("timer", { seconds: m.seconds });
     case "start":
+      // The laptop can only do this when the leader is not around.
+      if (host && admin && connected.has(admin) && !G.photosReady(game)) throw new G.GameError("Nog niet iedereen heeft foto's. Alleen de spelleider kan toch starten.");
       G.start(game, m.rounds, flow.present(game));
-      return changed("start", { rounds: m.rounds, mode: game.mode });
+      return changed("start", { by, rounds: m.rounds, mode: game.mode });
     case "skip":
       G.skip(game, flow.present(game));
-      return changed("skip");
+      return changed("skip", { by });
     case "force":
       G.force(game);
       return changed("force");
     case "stop":
       G.stop(game);
-      return changed("stop");
+      return changed("stop", { by });
     case "remove":
+      if (m.id === me) return;
       G.remove(game, m.id, flow.present(game));
       for (const s of sockets) if (s.data.playerId === m.id) s.data.playerId = null;
       updateConnected();
-      return changed("remove", { playerId: m.id });
+      return changed("remove", { by, playerId: m.id });
     case "newGame": {
       const old = game;
       game = G.newGame(newGameId(), old);
       keepPhotos(old.id);
-      return changed("new_game", { previous: old.id });
+      return changed("new_game", { by, previous: old.id });
     }
   }
 }
@@ -444,6 +476,7 @@ const server = Bun.serve<SocketData>({
     open: (ws) => void sockets.add(ws),
     close(ws) {
       sockets.delete(ws);
+      if (speaker === ws) speaker = null;
       const id = ws.data.playerId;
       updateConnected();
       if (id && !connected.has(id)) logEvent(game, "disconnect", { playerId: id });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
+import { AdminPanel, GoOn, isAdmin, NewGame, StartButton } from "./admin.tsx";
 import { cameraBroken, cameraClosed, cameraOpened, takeSelfieLost } from "./camera.ts";
 import { burst } from "./particles.ts";
 import { toJpeg, uploadImage, useGame, useUploads, type GameClient, type Uploads } from "./net.ts";
@@ -11,8 +12,9 @@ export function Phone() {
   const { view, online, error } = game;
   const uploads = useUploads(game.setError);
   return (
-    <div className={`phone ${view?.meId && view.phase === "judging" ? "in-gallery" : ""}`}>
+    <div className={`phone ${view?.meId && view.phase === "judging" ? "in-gallery" : ""} ${view && isAdmin(view) ? "leads" : ""}`}>
       {!view ? <Loader>Verbinden…</Loader> : view.meId ? <Playing game={game} view={view} uploads={uploads} /> : <main><Entrance game={game} view={view} /></main>}
+      {view && isAdmin(view) && <AdminPanel game={game} view={view} />}
       {view?.meId && view.votes.skip && <SkipVote game={game} view={view} />}
       {view && !online && <div className="toast">Verbinding kwijt. We proberen het opnieuw…</div>}
       {error && <div className="toast" role="alert">{error}</div>}
@@ -42,7 +44,7 @@ function Playing({ game, view, uploads }: { game: GameClient; view: View; upload
         {view.phase === "prompting" && <Prompting game={game} view={view} collection={collection} />}
         {view.phase === "result" && <Result game={game} view={view} />}
         {view.phase === "standings" && <Standings game={game} view={view} collection={collection} />}
-        {view.phase === "final" && <Final view={view} />}
+        {view.phase === "final" && <Final game={game} view={view} />}
       </main>
     </>
   );
@@ -188,9 +190,9 @@ function Lobby({ game, view, collection }: { game: GameClient; view: View; colle
     <div className="stack">
       <h2>Je doet mee!</h2>
       {collection}
-      <p className="hint">Nog even wachten op de rest…</p>
+      {isAdmin(view) ? <StartButton view={view} send={game.send} /> : <p className="hint">Nog even wachten op de rest…</p>}
       <ul className="people">
-        {view.players.map((p) => <li key={p.id}><Avatar player={p} />{p.name}</li>)}
+        {view.players.map((p) => <li key={p.id}><Avatar player={p} />{p.name}{p.id === view.adminId && " 👑"}</li>)}
       </ul>
       <Toys game={game} view={view} />
       <button className="button small quiet" onClick={() => setEditing(true)}>Wijzigen</button>
@@ -426,6 +428,7 @@ function Continue({ game, view }: { game: GameClient; view: View }) {
           {view.votes.ready.mine ? "Wachten op de rest" : "Verder"} {view.votes.ready.count}/{view.votes.ready.needed} 👍
         </button>
       )}
+      {isAdmin(view) && <GoOn view={view} send={game.send} className="small quiet" />}
       {view.votes.stop && (
         <button className="button small quiet" disabled={view.votes.stop.mine} onClick={() => vote("stop")}>
           🏁 Stoppen {view.votes.stop.count}/{view.votes.stop.needed}
@@ -446,7 +449,7 @@ function Standings({ game, view, collection }: { game: GameClient; view: View; c
   );
 }
 
-function Final({ view }: { view: View }) {
+function Final({ game, view }: { game: GameClient; view: View }) {
   const list = ranking(view.players);
   const mine = list.find((r) => r.player.id === view.meId);
   const scored = !!list[0]?.player.score;
@@ -454,6 +457,7 @@ function Final({ view }: { view: View }) {
     <div className="stack">
       {scored && mine?.rank === 1 && <Celebrate />}
       <h2>{!scored ? "Niemand heeft punten" : mine?.rank === 1 ? "Jij hebt gewonnen!" : `Je bent ${mine?.rank}e geworden`}</h2>
+      {isAdmin(view) && <NewGame send={game.send} />}
       <Ranking view={view} />
       {view.audience.length > 0 && <h3>❤️ Publieksprijs</h3>}
       {view.audience.map((w) => (

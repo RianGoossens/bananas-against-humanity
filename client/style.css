@@ -311,3 +311,21 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .chip { display: flex; align-items: center; gap: .4em; background: #ffffff1a; border-radius: 3em; padding: .2em .8em .2em .2em; min-width: 0; }
 .chip b { max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .phone .chip .avatar { --s: 1.8rem; } .screen .chip .avatar { --s: 2em; }
+
+/* The game leader */
+.phone .rounds { flex-wrap: wrap; justify-content: center; font-size: 1.05rem; }
+.crown { position: fixed; z-index: 12; top: calc(.55rem + env(safe-area-inset-top)); right: max(1rem, 50vw - 16rem); width: 2.9rem; height: 2.9rem; border-radius: 50%; background: var(--banana); font-size: 1.4rem; box-shadow: 0 .2rem .8rem #0008; }
+.leads > header { padding-right: 4.8rem; }
+.in-gallery .crown { right: auto; left: .8rem; }
+.in-gallery.leads .skip { padding-left: 4.4rem; }
+.admin { position: fixed; inset: 0; z-index: 30; overflow: auto; background: var(--pine-deep); padding: calc(1rem + env(safe-area-inset-top)) max(1.2rem, 50vw - 16rem) calc(1.5rem + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 1.6rem; animation: reveal .2s; }
+.admin section { display: grid; gap: .8rem; } .admin section > .button { width: 100%; }
+.admin .hint { text-align: center; }
+.admin-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; } .phone .admin-head h2 { font-size: 1.7rem; text-align: left; }
+.player-rows { display: grid; gap: .4em; }
+.player-rows li { display: flex; align-items: center; gap: .4em; }
+.player-rows li > span:not(.avatar) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.player-rows button, .player-rows li > i { width: 2.5em; height: 2.5em; padding: 0; flex: none; display: grid; place-items: center; text-align: center; border-radius: .6em; font-style: normal; }
+.player-rows button { background: #ffffff1f; } .player-rows button.on { background: var(--berry); } .player-rows .dim { filter: grayscale(1); opacity: .55; }
+.panel .player-rows { padding: .3em .5em; } .panel .player-rows button { background: #00000012; } .panel .player-rows button.on { background: var(--berry); } .panel .avatar { --s: 2em; }
+.crown-pick { filter: grayscale(1); opacity: .3; } .crown-pick.on { filter: none; opacity: 1; }

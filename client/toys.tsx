@@ -11,6 +11,11 @@ const IDLE = 1500;
 
 /** On the phone. */
 export function Toys({ game, view }: { game: GameClient; view: View }) {
+  if (view.players.find((p) => p.id === view.meId)?.silenced) return <p className="hint">🤫 Tekenen en chatten staat even uit</p>;
+  return <Play game={game} view={view} />;
+}
+
+function Play({ game, view }: { game: GameClient; view: View }) {
   const me = view.meId!;
   const { send } = game;
   const finger = useRef<number | null>(null);
@@ -174,7 +179,7 @@ export function Doodles({ view, toys, read }: { view: View; toys: GameClient["to
   return (
     <>
     <ul className="bubbles" aria-live="polite">
-      {bubbles.map((b) => (
+      {bubbles.filter((b) => !view.players.find((p) => p.id === b.playerId)?.silenced).map((b) => (
         <li key={b.id} className={b.speaking ? "speaking" : ""}>
           <Avatar player={view.players.find((p) => p.id === b.playerId)} />
           <p>{b.text}</p>

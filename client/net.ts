@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ClientMessage, ServerMessage, ToyMessage, View } from "../shared/types.ts";
+import type { ClientMessage, Remote, ServerMessage, ToyMessage, View } from "../shared/types.ts";
 
 const KEY = "bananas-token";
 // Private browsing can block storage; the game still works until a reload.
@@ -19,6 +19,8 @@ export function useGame(host: boolean) {
   const [mutes, setMutes] = useState(0);
   /** Called directly: play comes too fast for React state. */
   const toys = useRef<((m: ToyMessage) => void) | null>(null);
+  /** What the leader can operate on this big screen. */
+  const remote = useRef<Partial<Record<Remote, () => void>>>({});
   const socket = useRef<WebSocket | null>(null);
   const onWelcome = useRef<(() => void) | null>(null);
 
@@ -44,6 +46,7 @@ export function useGame(host: boolean) {
         const m = JSON.parse(e.data) as ServerMessage;
         if (m.t === "state") setView(m.view);
         else if (m.t === "fun" || m.t === "draw" || m.t === "chat") toys.current?.(m);
+        else if (m.t === "remote") remote.current[m.what]?.();
         else if (m.t === "mute") setMutes((n) => n + 1);
         else if (m.t === "error") {
           onWelcome.current = null;
@@ -96,7 +99,7 @@ export function useGame(host: boolean) {
     send({ t: "join", name, token: getToken() });
   }, [send]);
 
-  return { view, online, error, mutes, toys, setError, send, join };
+  return { view, online, error, mutes, toys, remote, setError, send, join };
 }
 export type GameClient = ReturnType<typeof useGame>;
 

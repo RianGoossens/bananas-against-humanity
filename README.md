@@ -64,6 +64,8 @@ Open a new terminal afterwards. `bun --version` should show a number.
 
 The big screen opens in your browser. Players scan the QR code with their phone. After the start nobody needs the laptop any more.
 
+The first player to join is the game leader: the 👑 button on their phone starts the game, moves it on, silences players and more. Click another player's 👑 on the laptop to choose someone else.
+
 - **Fullscreen:** press F11, or Ctrl+Cmd+F on a Mac. The game also tries this by itself when you press Start.
 - **Practise for free:** `bash run.sh mock`, or on Windows type `cmd` in the address bar of the folder, press Enter and run `run.cmd mock`.
 - **Stop:** Ctrl+C in the terminal. Next time it asks whether to continue the last game.
@@ -83,4 +85,4 @@ Photos, prompts and results are stored on your laptop only, in `data`. The photo
 
 ## Development
 
-The audio is in [Git LFS](https://git-lfs.com): install `git-lfs` and run `git lfs install` once before cloning. To publish a release, open [Actions → Release](https://github.com/RianGoossens/bananas-against-humanity/actions/workflows/release.yml), press **Run workflow** and fill in a version like `v1.0.0`. Pushing a `v*` tag does the same.
+The audio is in [Git LFS](https://git-lfs.com): install `git-lfs` and run `git lfs install` once before cloning. To publish a release, describe the version in `CHANGELOG.md` first; that text goes on the release page. Then open [Actions → Release](https://github.com/RianGoossens/bananas-against-humanity/actions/workflows/release.yml), press **Run workflow** and fill in a version like `v1.0.0`. Pushing a `v*` tag does the same.

@@ -1,0 +1,27 @@
+# Changelog
+
+What is new for players. The release page shows the part of its version.
+
+## v1.2.0
+
+**Lead the game from your phone**
+
+- One player is the game leader ("spelleider") 👑. That is the first one to join; you can choose someone else on the laptop, or hand it over from the phone.
+- The leader's phone has a 👑 button with everything you could do on the laptop: choose the game, rounds and time, start, skip a turn, stop, remove players and play again. Nobody has to get up any more.
+- The leader can move on at any moment, without waiting for the others.
+- The leader can silence a player: no drawing, chat or emoji until it is switched on again.
+- Only the leader can start while some players still have too few photos. The laptop can do it too when the leader is not connected.
+- The leader can switch the sound of the laptop on and off, and choose what it shows after the game.
+
+**Slideshow at the end**
+
+- After the podium and the audience prize, the laptop shows every picture of the game in random order, until you start a new game.
+
+## v1.1.0
+
+- A timer for writing: 1, 2 or 3 minutes, or none. When the time is up, whatever you have typed is sent.
+- After each turn you can see who still has to tap "Verder".
+
+## v1.0.0
+
+- The first version, for Linux, Mac and Windows.

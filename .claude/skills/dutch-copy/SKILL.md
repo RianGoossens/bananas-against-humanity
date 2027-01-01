@@ -19,6 +19,7 @@ Write directly in Dutch rather than translating from English. Players range from
 | Concept | Term |
 |---|---|
 | judge | jury |
+| game leader, admin | spelleider |
 | round | ronde |
 | turn | beurt |
 | prompt | opdracht |
