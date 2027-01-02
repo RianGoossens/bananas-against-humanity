@@ -20,7 +20,7 @@ export interface Player {
   avatar: number;
   score: number;
   removed: boolean;
-  /** Used ones stay listed, so they cannot come back. Missing in older games. */
+  /** Used ones stay listed until the next game, so they cannot come back. Missing in older games. */
   photos?: Photo[];
   /** May not draw, chat or send emoji until the leader allows it again. */
   silenced?: boolean;
@@ -74,7 +74,7 @@ const uid = () => crypto.randomUUID();
 const PROMPT_SECONDS = 120;
 
 export function newGame(id: string, from?: Game): Game {
-  const players = (from?.players ?? []).filter((p) => !p.removed).map((p) => ({ ...p, score: 0 }));
+  const players = (from?.players ?? []).filter((p) => !p.removed).map((p) => ({ ...p, score: 0, photos: unused(p) })); // what was played may be chosen again
   return { id, phase: "lobby", adminId: from && adminOf(from), mode: from?.mode ?? "classic", rounds: from?.rounds ?? 1, promptSeconds: from?.promptSeconds === undefined ? PROMPT_SECONDS : from.promptSeconds, round: 0, judged: [], players, turns: [] };
 }
 

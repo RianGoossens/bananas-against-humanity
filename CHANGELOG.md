@@ -17,6 +17,11 @@ What is new for players. The release page shows the part of its version.
 
 - After the podium and the audience prize, the laptop shows every picture of the game in random order, until you start a new game.
 
+**Fixed**
+
+- After "Nog een keer!" you can choose a photo again that was played in the previous game. It was refused, with a message that was easy to miss, so it looked as if uploading did not work.
+- When a photo cannot be sent, the message now stays on your phone.
+
 ## v1.1.0
 
 - A timer for writing: 1, 2 or 3 minutes, or none. When the time is up, whatever you have typed is sent.

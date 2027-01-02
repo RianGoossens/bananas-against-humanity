@@ -10,7 +10,7 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
    - **Kettingspel:** everyone chooses one photo. In round 1 it is played as usual; from then on each judge gets the winner of their own previous turn. The compare button then says "Vorige". A turn without a winner is played again with the same photo. If every edit failed, the judge falls back to their last winner, or chooses a new photo when they have none.
 2. **A round = every player is the judge once.** So one round with N players has N turns.
 3. **A turn:**
-   - (Klassiek) The game plays a random unused photo from the judge's own collection and goes straight to `prompting`. A photo is never used twice, and the same file is refused per player. Only the owner sees their collection.
+   - (Klassiek) The game plays a random unused photo from the judge's own collection and goes straight to `prompting`. A photo is never used twice in one game, and the same file is refused per player; a new game allows played ones again. Only the owner sees their collection.
    - The announcer calls the judge by name in every turn, also when no photo has to be chosen.
    - `photo`: only when the judge has no photos left. They choose one or more, or use the camera; one is played and the rest is kept.
    - Photos can be added while waiting, from the gallery or with the camera: always in an infinite game, otherwise only when someone has too few. Unused ones move to the next game with "Nog een keer!".

@@ -429,7 +429,10 @@ const server = Bun.serve<SocketData>({
         const id = crypto.randomUUID();
         saveFile(game.id, G.photoFile(id), bytes);
         saveFile(game.id, G.thumbFile(id), thumb);
-        if (!G.addPhoto(player, id, Bun.hash(bytes).toString(36))) return null;
+        if (!G.addPhoto(player, id, Bun.hash(bytes).toString(36))) {
+          logEvent(game, "photo_refused", { playerId: player.id, reason: "same photo" });
+          return null;
+        }
         changed("photo_added", { playerId: player.id, photoId: id, bytes: bytes.length });
         return `/api/original?for=photo&id=${id}`;
       }),

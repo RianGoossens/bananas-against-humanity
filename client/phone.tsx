@@ -10,7 +10,7 @@ import { Avatar, Celebrate, Countdown, Img, Loader, nameOf, names, playerOf, poi
 export function Phone() {
   const game = useGame(false);
   const { view, online, error } = game;
-  const uploads = useUploads(game.setError);
+  const uploads = useUploads();
   return (
     <div className={`phone ${view?.meId && view.phase === "judging" ? "in-gallery" : ""} ${view && isAdmin(view) ? "leads" : ""}`}>
       {!view ? <Loader>Verbinden…</Loader> : view.meId ? <Playing game={game} view={view} uploads={uploads} /> : <main><Entrance game={game} view={view} /></main>}
@@ -216,7 +216,12 @@ function Thumbs({ game, view }: { game: GameClient; view: View }) {
   );
 }
 
-const Sending = ({ uploads }: { uploads: Uploads }) => (uploads.left ? <p className="hint">🍌 Nog {photoCount(uploads.left)} versturen…</p> : null);
+const Sending = ({ uploads }: { uploads: Uploads }) => (
+  <>
+    {uploads.left > 0 && <p className="hint">🍌 Nog {photoCount(uploads.left)} versturen…</p>}
+    {uploads.problem && <p className="problem" role="alert">{uploads.problem}</p>}
+  </>
+);
 
 /** Choosing photos ahead of time, so nobody has to wait for the judge. */
 function Collection({ game, view, uploads }: { game: GameClient; view: View; uploads: Uploads }) {
@@ -224,7 +229,7 @@ function Collection({ game, view, uploads }: { game: GameClient; view: View; upl
   const short = view.photosWanted - have;
   const chain = view.mode === "chain";
   // Except in an infinite classic game, enough is enough.
-  if (view.phase !== "lobby" && (chain || view.rounds !== null) && short <= 0 && !uploads.left) return null;
+  if (view.phase !== "lobby" && (chain || view.rounds !== null) && short <= 0 && !uploads.left && !uploads.problem) return null;
   return (
     <section className="collection">
       <h3>{short <= 0 ? `✅ ${photoCount(have)} klaar` : have ? `Kies nog ${photoCount(short)}` : `Kies ${chain ? "" : "minstens "}${photoCount(short)}`}</h3>

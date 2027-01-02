@@ -294,7 +294,7 @@ test("turns start with a random photo of the judge, and none comes back", () => 
   expect(seen.toSorted()).toEqual(["0a", "0b", "0c", "1a", "1b", "1c"]);
 });
 
-test("the same photo is refused, also after it was played, and unused ones move to the next game", () => {
+test("the same photo is refused, also after it was played in this game, and unused ones move to the next game", () => {
   const g = G.newGame("t");
   const on = new Set<string>();
   const [an, bo] = ["An", "Bo"].map((n) => G.join(g, n, null, on)) as [G.Player, G.Player];
@@ -308,7 +308,8 @@ test("the same photo is refused, also after it was played, and unused ones move 
   give(an, "4");
   const again = G.newGame("u", g);
   expect(again.players.map((p) => G.unused(p).map((x) => x.id))).toEqual([["4"], ["2"]]);
-  expect(G.addPhoto(again.players[0]!, "5", "1")).toBeNull();
+  // Refusing a played photo in a new game only confused people.
+  expect(G.addPhoto(again.players[0]!, "5", "1")).not.toBeNull();
 });
 
 test("phones hear how many photos they need, and only see their own", () => {

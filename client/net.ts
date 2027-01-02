@@ -124,22 +124,25 @@ export async function uploadImage(path: "/api/photos" | "/api/avatar", blob: Blo
 let originals = Promise.resolve();
 
 /** Sends chosen photos one by one, also while the game moves on to another screen. */
-export function useUploads(onError: (msg: string) => void) {
+export function useUploads() {
+  /** Stays on screen until the next try: a short message is easily missed. */
+  const [problem, setProblem] = useState<string | null>(null);
   const [left, setLeft] = useState(0);
   const queue = useRef(Promise.resolve());
   const add = useCallback((files: File[]) => {
+    setProblem(null);
     setLeft((n) => n + files.length);
     for (const file of files)
       queue.current = queue.current.then(async () => {
         try {
-          if (!(await uploadImage("/api/photos", await toJpeg(file, 2048), file, 3))) onError("Die foto had je al.");
+          if (!(await uploadImage("/api/photos", await toJpeg(file, 2048), file, 3))) setProblem("Die foto had je al. Kies een andere.");
         } catch (e) {
-          onError((e as Error).message);
+          setProblem((e as Error).message);
         }
         setLeft((n) => n - 1);
       });
-  }, [onError]);
-  return { left, add };
+  }, []);
+  return { left, problem, add };
 }
 export type Uploads = ReturnType<typeof useUploads>;
 
@@ -161,7 +164,11 @@ export async function toJpeg(file: File, max: number, square = false): Promise<B
     const img = new Image();
     img.src = url;
     // Safari sometimes refuses to decode() a large photo that it can draw.
-    await img.decode().catch(() => { if (!img.complete || !img.naturalWidth) throw new Error(); });
+    // And one photo that never opens must not hold up the rest.
+    await Promise.race([
+      img.decode().catch(() => { if (!img.complete || !img.naturalWidth) throw new Error(); }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error()), 30_000)),
+    ]);
     const w = img.naturalWidth, h = img.naturalHeight;
     const side = Math.min(w, h);
     const [sw, sh] = square ? [side, side] : [w, h];
