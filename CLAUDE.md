@@ -27,6 +27,7 @@ A Dutch-language party game, shown to players as "Bananen tegen de Mensheid", fo
 
 Defaults chosen by Claude, not specified by the user (easy to change):
 - Asked for by the user: prompts are private. Only the writer sees their own, while waiting; nobody else gets them, also not after the choice or at the end. The server does not send them. They stay in `data/`.
+- Out of credit (`Outage`, `server/openrouter.ts`): the prompt is kept and tried again every 10 s, so the game goes on after topping up. The laptop and phones say so, and the jury can vote to skip the turn. The laptop and leader are warned earlier when the credit is less than the rest of the game needs (about $0.07 per image).
 - One prompt per turn, no rerolls. A failed or refused generation lets the player try again.
 - Results are anonymous and shuffled until the judge has chosen.
 - Ties share a rank.

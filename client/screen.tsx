@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import { MIN_PLAYERS, ranking, type ClientMessage, type View } from "../shared/types.ts";
-import { PlayerRows, Setup, shortOfPhotos } from "./admin.tsx";
+import { LowCredit, OUTAGE, PlayerRows, Setup, shortOfPhotos } from "./admin.tsx";
 import { useEffects } from "./effects.ts";
 import { useGame, type GameClient } from "./net.ts";
 import { PRIZE_AT, useSounds } from "./sounds.ts";
@@ -28,7 +28,7 @@ export function Screen() {
         ? <Lobby view={view} send={send} sound={sound} url={url} onOtherUrl={() => setUrlIndex(urlIndex + 1)} />
         : <Game view={view} send={send} sound={sound} url={url} remote={remote} />}
       <Doodles view={view} toys={toys} read={sound.read} />
-      {view.warning && <div className="toast">{view.warning}</div>}
+      {view.outage && <div className="toast outage">{OUTAGE[view.outage]}</div>}
       {!online && <div className="toast">Verbinding met het spel kwijt. Draait het programma nog?</div>}
       {error && <div className="toast" role="alert">{error}</div>}
     </div>
@@ -90,6 +90,7 @@ function Lobby({ view, send, sound, url, onOtherUrl }: { view: View; send: Send;
           ))}
         </ul>
         {short.length > 0 && <p className="short">📷 Nog {chain ? "een foto" : "foto's"} kiezen op je telefoon: <b>{names(short.map((p) => p.name))}</b>{held && missing <= 0 && <> · 👑 {admin!.name} kan toch starten</>}</p>}
+        <LowCredit view={view} />
         {chain && <p className="mode-hint">{rounds === 1 ? "🔗 Kies minstens 2 rondes voor een ketting" : "🔗 De winnende foto komt de volgende ronde terug"}</p>}
         <div className="setup">
           <Setup view={view} send={send} />
@@ -140,6 +141,7 @@ function Game({ view, send, sound, url, remote }: { view: View; send: Send; soun
       {view.phase === "standings" && (
         <div className="standings">
           <h1>Tussenstand</h1>
+          <LowCredit view={view} />
           <Ranking view={view} columns={Math.ceil(view.players.length / 8)} />
           <NextButton view={view} send={send} />
         </div>

@@ -4,6 +4,8 @@ export const MIN_PLAYERS = 2;
 export type Phase = "lobby" | "photo" | "prompting" | "judging" | "result" | "standings" | "final";
 /** classic: a new photo every turn. chain: a judge goes on with the winner of their previous turn. */
 export type Mode = "classic" | "chain";
+/** Why no image can be made at all: the account is empty, the limit of the key is reached, or the key is refused. */
+export type Outage = "credit" | "limit" | "key";
 export type EntryStatus = "making" | "done" | "failed";
 
 export interface PlayerView {
@@ -110,7 +112,9 @@ export interface View {
   votes: Record<VoteKind, VoteView | null>;
   /** Who the game is waiting for. */
   waitingFor: string[];
-  warning: string | null;
+  outage: Outage | null;
+  /** Dollars left and roughly needed for the rest of the game, when that is too little. Only for the laptop and the leader. */
+  lowCredit: { left: number; needed: number } | null;
   joinUrls: string[];
   /** For phones that have not joined: people who played before. */
   accounts: AccountView[];

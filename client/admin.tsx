@@ -1,6 +1,6 @@
 // What the game leader can do, on their phone and partly on the laptop.
 import { useState } from "react";
-import { MIN_PLAYERS, type ClientMessage, type View } from "../shared/types.ts";
+import { MIN_PLAYERS, type ClientMessage, type Outage, type View } from "../shared/types.ts";
 import type { GameClient } from "./net.ts";
 import { Avatar, names } from "./ui.tsx";
 
@@ -9,6 +9,18 @@ type Send = (m: ClientMessage) => void;
 export const isAdmin = (view: View) => !!view.meId && view.adminId === view.meId;
 /** Who still has too few photos to start with. */
 export const shortOfPhotos = (view: View) => view.players.filter((p) => p.photos < (view.mode === "chain" ? 1 : (view.rounds ?? 1)));
+
+export const OUTAGE: Record<Outage, string> = {
+  credit: "💸 Het tegoed is op. Vul aan op openrouter.ai/credits, dan gaat het spel vanzelf verder.",
+  limit: "💸 De limiet van de sleutel is bereikt. Verhoog hem op openrouter.ai/keys, dan gaat het spel vanzelf verder.",
+  key: "🔑 De sleutel werkt niet meer. Start het programma opnieuw en vul een nieuwe in. Het spel gaat daarna verder.",
+};
+
+export function LowCredit({ view }: { view: View }) {
+  const { lowCredit: low, outage } = view;
+  if (!low || outage) return null;
+  return <p className="low-credit">💸 Nog ${low.left.toFixed(2)} tegoed, nodig: ongeveer ${low.needed.toFixed(2)}. Vul aan op openrouter.ai</p>;
+}
 
 /** Kind of game, rounds and time to write. */
 export function Setup({ view, send }: { view: View; send: Send }) {
@@ -100,6 +112,8 @@ export function AdminPanel({ game, view }: { game: GameClient; view: View }) {
   return (
     <div className="admin" role="dialog" aria-label="Spelleider">
       <div className="admin-head"><h2>👑 Spelleider</h2><button className="button small quiet" onClick={() => setOpen(false)}>Sluiten</button></div>
+      {view.outage && <p className="problem">{OUTAGE[view.outage]}</p>}
+      <LowCredit view={view} />
       {view.phase === "lobby" && <section><Setup view={view} send={send} /><StartButton view={view} send={send} /></section>}
       {playing && (
         <section>

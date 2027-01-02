@@ -17,6 +17,8 @@ const GRACE_MS = 3000;
 const RETRY_MS = 45_000 / speed;
 
 export class Flow {
+  /** No image can be made now, so waiting for one may take forever. */
+  stuck = false;
   private left = new Map<string, number>();
   private booted = Date.now();
   private empty = true;
@@ -109,8 +111,8 @@ export class Flow {
     if (kind === "stop") return pausing && g.rounds === null ? here : null;
     const slow = G.waitingFor(g, this.counting(g));
     // With a timer everyone may use all of it, unless nothing works.
-    if (Date.now() - this.since < (G.allFailed(g, slow) ? SKIP_AFTER_MS : Math.max(SKIP_AFTER_MS, this.limit(g) ?? 0))) return null;
-    if (!slow.length || (g.phase === "prompting" && !G.hasResult(g) && !G.allFailed(g, slow))) return null;
+    if (Date.now() - this.since < (this.stuck || G.allFailed(g, slow) ? SKIP_AFTER_MS : Math.max(SKIP_AFTER_MS, this.limit(g) ?? 0))) return null;
+    if (!slow.length || (g.phase === "prompting" && !G.hasResult(g) && !G.allFailed(g, slow) && !this.stuck)) return null;
     return here.filter((id) => !slow.includes(id));
   }
 

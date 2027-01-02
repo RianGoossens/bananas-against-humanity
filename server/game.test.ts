@@ -16,7 +16,7 @@ function setup(names = ["An", "Bo", "Cas", "Dirk"], rounds: number | null = 1) {
   G.start(g, rounds, on);
   return { g, ps, on };
 }
-const ctx = (on: Set<string>) => ({ connected: on, warning: null, joinUrls: [], voice: () => null, accounts: [], knownId: null, present: on, late: new Set<string>(), timeLeft: null, sound: false, votes: { ready: null, skip: null, stop: null } });
+const ctx = (on: Set<string>) => ({ connected: on, outage: null, lowCredit: { left: 1, needed: 2 }, joinUrls: [], voice: () => null, accounts: [], knownId: null, present: on, late: new Set<string>(), timeLeft: null, sound: false, votes: { ready: null, skip: null, stop: null } });
 
 function toJudging(g: G.Game) {
   const t = G.currentTurn(g)!;
@@ -530,4 +530,21 @@ test("photos are ready when everyone has one per round", () => {
   expect(G.photosReady(g)).toBe(false);
   for (const p of ps) G.addPhoto(p, crypto.randomUUID(), "b");
   expect(G.photosReady(g)).toBe(true);
+});
+
+test("only the laptop and the leader hear about low credit", () => {
+  const { g, ps, on } = setup();
+  const low = (playerId: string | null, host: boolean) => !!G.viewFor(g, { playerId, host }, ctx(on)).lowCredit;
+  expect([low(null, true), low(ps[0]!.id, false), low(ps[1]!.id, false), low(null, false)]).toEqual([true, true, false, false]);
+});
+
+test("the images still needed shrink as the game goes on", () => {
+  const { g, on } = setup(["An", "Bo", "Cas"], 2);
+  expect(G.imagesLeft(G.newGame("next", g))).toBe(12);
+  expect(G.imagesLeft(g)).toBe(10); // the first turn is being played
+  toJudging(g);
+  G.skip(g, on);
+  expect(G.imagesLeft(g)).toBe(8);
+  G.stop(g);
+  expect(G.imagesLeft(g)).toBe(0);
 });

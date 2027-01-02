@@ -2,13 +2,14 @@ import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
-import { CHAT_EVERY, CHAT_LENGTH, FUN, REMOTE, TOY_PHASES, type ClientMessage, type Point, type ServerMessage, type ToyMessage } from "../shared/types.ts";
+import { CHAT_EVERY, CHAT_LENGTH, FUN, REMOTE, TOY_PHASES, type ClientMessage, type Outage, type Point, type ServerMessage, type ToyMessage } from "../shared/types.ts";
 import screenPage from "../client/index.html";
 import phonePage from "../client/speel.html";
 import { accounts, avatarPath, remember } from "./accounts.ts";
 import * as G from "./game.ts";
 import { Flow } from "./flow.ts";
 import { editImage, MOCK, toThumb, toWebJpeg } from "./images.ts";
+import { creditLeft } from "./openrouter.ts";
 import { loadLatest, DATA, logEvent, newGameId, pathOf, saveFile, saveGame } from "./store.ts";
 import { canSay, ensureName, hasPhrases, nameClip, phraseFile, sayChat, VOICE } from "./voice.ts";
 
@@ -29,7 +30,12 @@ const flow = new Flow(connected);
 /** The big screen that plays the sound, and the last one that did. */
 let speaker: Socket | null = null;
 let lastSpeaker: Socket | null = null;
-let warning: string | null = null;
+let outage: Outage | null = null;
+/** Dollars, or null when unknown. */
+let credit: number | null = null;
+const IMAGE_COST = 0.07;
+/** How often to try again while there is no credit. Refused requests are free. */
+const OUTAGE_RETRY_MS = 10_000;
 
 const restored = process.env.NEW_GAME === "1" ? null : loadLatest();
 let game = restored ?? G.newGame(newGameId());
@@ -50,8 +56,9 @@ function joinUrls() {
 const send = (ws: Socket, msg: ServerMessage) => ws.send(JSON.stringify(msg));
 
 function broadcast() {
+  const needed = G.imagesLeft(game) * IMAGE_COST;
   const ctx = {
-    connected, warning, present: flow.counting(game), late: flow.late(game), sound: !!speaker, joinUrls: joinUrls(),
+    connected, outage: game.phase === "prompting" ? outage : null, lowCredit: credit !== null && credit < needed ? { left: credit, needed } : null, present: flow.counting(game), late: flow.late(game), sound: !!speaker, joinUrls: joinUrls(),
     // The version makes the browser fetch a new clip after a rename.
     voice: (p: G.Player) => (nameClip(p.name) ? `/voice/name/${p.id}?v=${encodeURIComponent(p.name)}` : null),
     accounts: accounts
@@ -106,6 +113,21 @@ function seat(ws: Socket, player: G.Player) {
 
 // ---------- image generation ----------
 
+function setOutage(now: Outage | null) {
+  if (outage === now) return;
+  outage = now;
+  flow.stuck = !!now;
+  logEvent(game, "outage", { outage });
+  broadcast();
+}
+
+async function checkCredit() {
+  const left = await creditLeft();
+  if (left === credit) return;
+  credit = left;
+  broadcast();
+}
+
 async function generate(entry: G.Entry) {
   const g = game;
   const turn = G.currentTurn(g)!;
@@ -116,16 +138,25 @@ async function generate(entry: G.Entry) {
   let outcome: { file: string } | { error: string };
   try {
     const photo = new Uint8Array(await Bun.file(pathOf(g.id, turn.photo!)).arrayBuffer());
-    const { image, ...meta } = await editImage(photo, prompt);
+    let result = await editImage(photo, prompt);
+    // Without credit another prompt would not help: keep this one and go on once there is credit again.
+    while (result.outage) {
+      const wanted = () => g === game && g.phase === "prompting" && G.currentTurn(g) === turn && entry.attempt === attempt;
+      if (!wanted()) break;
+      setOutage(result.outage);
+      await Bun.sleep(OUTAGE_RETRY_MS);
+      if (!wanted()) break;
+      result = await editImage(photo, prompt);
+    }
+    if (!result.outage) setOutage(null);
+    const { image, ...meta } = result;
     saveFile(g.id, `${base}.json`, JSON.stringify({ ...about, prompt, ok: !!image, ...meta }, null, 1));
     if (image) {
       saveFile(g.id, `${base}.${image.ext}`, image.bytes);
       saveFile(g.id, `${base}-web.jpg`, await toWebJpeg(image.bytes));
       outcome = { file: `${base}-web.jpg` };
-      warning = null;
     } else {
       outcome = { error: "Dat lukte niet. Probeer een andere opdracht." };
-      if (meta.fatal) warning = "OpenRouter weigert de sleutel of het tegoed is op. Kijk op openrouter.ai.";
     }
     logEvent(g, image ? "generation_done" : "generation_failed", { ...about, cost: meta.cost, tries: meta.tries });
   } catch (e) {
@@ -145,6 +176,11 @@ function advance() {
   const event = flow.step(game);
   if (event) changed(event);
   return !!event;
+}
+
+if (!MOCK) {
+  void checkCredit();
+  setInterval(() => { if (connected.size) void checkCredit(); }, 60_000);
 }
 
 let lastFlow = "";

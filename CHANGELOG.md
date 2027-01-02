@@ -17,6 +17,11 @@ What is new for players. The release page shows the part of its version.
 
 - After the podium and the audience prize, the laptop shows every picture of the game in random order, until you start a new game.
 
+**When the OpenRouter credit runs out**
+
+- The game now pauses and says so, instead of asking for another prompt. Nobody loses what they wrote: it goes on by itself once there is credit again. This also works when the spending limit of your key is reached.
+- The laptop and the leader see a warning beforehand when there is too little credit for the rest of the game.
+
 **Fixed**
 
 - After "Nog een keer!" you can choose a photo again that was played in the previous game. It was refused, with a message that was easy to miss, so it looked as if uploading did not work.

@@ -1,5 +1,6 @@
 import sharp from "sharp";
-import { isBusy402, retryDelay } from "./openrouter.ts";
+import type { Outage } from "../shared/types.ts";
+import { isBusy402, outageOf, retryDelay } from "./openrouter.ts";
 
 // Image edits through OpenRouter. API notes: .claude/skills/openrouter-images/SKILL.md
 const MODEL = process.env.IMAGE_MODEL || "google/gemini-nano-banana-3";
@@ -24,14 +25,14 @@ export interface EditResult {
   cost: number;
   image: { bytes: Uint8Array; ext: string } | null;
   /** The key or credit is the problem, so every later call fails too. */
-  fatal: boolean;
+  outage: Outage | null;
 }
 
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 export async function editImage(photo: Uint8Array, prompt: string): Promise<EditResult> {
   if (MOCK) return mockEdit(photo, prompt);
-  const result: EditResult = { model: MODEL, resolution: RESOLUTION, tries: [], cost: 0, image: null, fatal: false };
+  const result: EditResult = { model: MODEL, resolution: RESOLUTION, tries: [], cost: 0, image: null, outage: null };
   const body = JSON.stringify({
     model: MODEL,
     prompt,
@@ -66,7 +67,7 @@ export async function editImage(photo: Uint8Array, prompt: string): Promise<Edit
         attempt.error = text.slice(0, 4000);
         busy = isBusy402(res.status, text) && Date.now() - begin < BUSY_MS;
         if (busy) wait = retryDelay(res, result.tries.length);
-        result.fatal = !busy && (res.status === 401 || res.status === 402);
+        result.outage = busy ? null : outageOf(res.status, text);
       }
     } catch (e) {
       attempt.error = String(e);
@@ -90,7 +91,7 @@ async function mockEdit(photo: Uint8Array, prompt: string): Promise<EditResult> 
   const { width: w = 1152, height: h = 864 } = await sharp(photo).metadata();
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#222"/><image href="data:image/jpeg;base64,${Buffer.from(photo).toString("base64")}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/><rect width="${w}" height="${h}" fill="hsl(${hue} 80% 50% / .4)"/><text x="${w / 2}" y="${h / 2}" font-size="${w / 20}" font-family="sans-serif" font-weight="bold" fill="#fff" text-anchor="middle">MOCK: ${esc}</text></svg>`;
   return {
-    model: "mock", resolution: RESOLUTION, cost: 0, fatal: false,
+    model: "mock", resolution: RESOLUTION, cost: 0, outage: null,
     tries: [{ startedAt: new Date().toISOString(), ms: Math.round(ms), status: fail ? 400 : 200, ...(fail ? { error: "mock failure" } : {}) }],
     image: fail ? null : { bytes: await sharp(Buffer.from(svg), { unlimited: true }).jpeg().toBuffer(), ext: "jpg" },
   };

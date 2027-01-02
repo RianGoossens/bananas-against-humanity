@@ -329,3 +329,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .player-rows button { background: #ffffff1f; } .player-rows button.on { background: var(--berry); } .player-rows .dim { filter: grayscale(1); opacity: .55; }
 .panel .player-rows { padding: .3em .5em; } .panel .player-rows button { background: #00000012; } .panel .player-rows button.on { background: var(--berry); } .panel .avatar { --s: 2em; }
 .crown-pick { filter: grayscale(1); opacity: .3; } .crown-pick.on { filter: none; opacity: 1; }
+
+/* Credit */
+.low-credit { color: var(--banana); font-weight: 800; text-align: center; } .crowd .low-credit { text-align: left; font-size: 1.2em; }
+.outage { font-size: 1.5em; font-weight: 800; text-align: center; }

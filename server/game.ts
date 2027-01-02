@@ -195,6 +195,15 @@ function turnsLeft(g: Game, p: Player) {
   return g.phase === "lobby" ? g.rounds : g.rounds - g.round + (g.judged.includes(p.id) ? 0 : 1);
 }
 
+/** Images the rest of this game still needs. An infinite game counts one more round. */
+export function imagesLeft(g: Game) {
+  const n = active(g).length;
+  if (g.phase === "final") return 0;
+  const rounds = g.rounds === null ? 1 : g.phase === "lobby" ? g.rounds : g.rounds - g.round;
+  const now = g.phase === "lobby" || g.rounds === null ? 0 : active(g).filter((p) => !g.judged.includes(p.id)).length;
+  return (rounds * n + now) * Math.max(0, n - 1);
+}
+
 /** Whether everyone has the photos they need to start. */
 export const photosReady = (g: Game) => active(g).every((p) => unused(p).length >= photosWanted(g, p));
 
@@ -470,7 +479,7 @@ function audienceWinners(g: Game) {
 export function viewFor(
   g: Game,
   who: { playerId: string | null; host: boolean },
-  ctx: { connected: Set<string>; warning: string | null; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null; votes: View["votes"]; present: Set<string>; late: Set<string>; timeLeft: number | null; sound: boolean },
+  ctx: { connected: Set<string>; outage: View["outage"]; lowCredit: View["lowCredit"]; joinUrls: string[]; voice: (p: Player) => string | null; accounts: AccountView[]; knownId: string | null; votes: View["votes"]; present: Set<string>; late: Set<string>; timeLeft: number | null; sound: boolean },
 ): View {
   const turn = currentTurn(g);
   const entryUrl = (id: string) => `/img/entry/${id}`;
@@ -536,7 +545,8 @@ export function viewFor(
       : [],
     votes: ctx.votes,
     waitingFor: waitingFor(g, ctx.present),
-    warning: who.host ? ctx.warning : null,
+    outage: ctx.outage,
+    lowCredit: who.host || (!!who.playerId && adminOf(g) === who.playerId) ? ctx.lowCredit : null,
     joinUrls: who.host ? ctx.joinUrls : [],
     accounts: who.host || who.playerId ? [] : ctx.accounts,
     knownId: ctx.knownId,

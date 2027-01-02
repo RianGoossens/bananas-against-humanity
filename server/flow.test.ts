@@ -193,3 +193,12 @@ test("after an outage the time to write starts again", () => {
   set(...ps);
   expect([flow.timeLeft(g, a), flow.late(g).size]).toEqual([60_000, 0]);
 });
+
+test("without credit the jury can skip a turn that has no images", () => {
+  const { g, flow, t, a, b, c, send } = writing(60);
+  for (const id of [a, b, c]) send(id);
+  at(61);
+  expect(flow.view(g, "skip", t.judgeId)).toBe(null);
+  flow.stuck = true;
+  expect(flow.view(g, "skip", t.judgeId)?.needed).toBe(1);
+});

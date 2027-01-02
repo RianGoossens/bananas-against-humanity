@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ranking, type AccountView, type EntryView, type View } from "../shared/types.ts";
-import { AdminPanel, GoOn, isAdmin, NewGame, StartButton } from "./admin.tsx";
+import { AdminPanel, GoOn, isAdmin, LowCredit, NewGame, OUTAGE, StartButton } from "./admin.tsx";
 import { cameraBroken, cameraClosed, cameraOpened, takeSelfieLost } from "./camera.ts";
 import { burst } from "./particles.ts";
 import { toJpeg, uploadImage, useGame, useUploads, type GameClient, type Uploads } from "./net.ts";
@@ -190,6 +190,7 @@ function Lobby({ game, view, collection }: { game: GameClient; view: View; colle
     <div className="stack">
       <h2>Je doet mee!</h2>
       {collection}
+      <LowCredit view={view} />
       {isAdmin(view) ? <StartButton view={view} send={game.send} /> : <p className="hint">Nog even wachten op de rest…</p>}
       <ul className="people">
         {view.players.map((p) => <li key={p.id}><Avatar player={p} />{p.name}{p.id === view.adminId && " 👑"}</li>)}
@@ -292,14 +293,15 @@ function Prompting({ game, view, collection }: { game: GameClient; view: View; c
     return () => clearTimeout(timer);
   }, [view, canSend]);
   const photo = <Img className="photo" src={view.photo!} alt="De foto van de jury" />;
+  const broke = view.outage && <p className="problem">{isAdmin(view) ? OUTAGE[view.outage] : "💸 Even pauze: er kunnen geen foto's gemaakt worden. Je opdracht blijft bewaard."}</p>;
   // The key keeps a line going when the screen above it changes.
   const toys = [collection, <Toys key="toys" game={game} view={view} />];
 
   if (view.judgeId === view.meId)
-    return <div className="stack"><h2>Jij bent de jury!</h2>{photo}<Progress view={view} />{toys}</div>;
+    return <div className="stack"><h2>Jij bent de jury!</h2>{photo}{broke}<Progress view={view} />{toys}</div>;
   if (!joining) return <div className="stack">{photo}<h2>Straks mag jij ook!</h2>{toys}</div>;
   if (mine?.status === "making")
-    return <div className="stack"><Loader>Je foto wordt gemaakt…</Loader><p className="quote">“{mine.prompt}”</p>{toys}</div>;
+    return <div className="stack">{broke ?? <Loader>Je foto wordt gemaakt…</Loader>}<p className="quote">“{mine.prompt}”</p>{toys}</div>;
   if (mine?.status === "done")
     return (
       <div className="stack">
