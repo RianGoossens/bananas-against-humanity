@@ -13,14 +13,22 @@ What is new for players. The release page shows the part of its version.
 - Only the leader can start while some players still have too few photos. The laptop can do it too when the leader is not connected.
 - The leader can switch the sound of the laptop on and off, and choose what it shows after the game.
 
+<img src="https://raw.githubusercontent.com/RianGoossens/bananas-against-humanity/main/docs/changelog/v1.2.0/leader-lobby.jpg" alt="The leader's phone before the game" width="250">
+<img src="https://raw.githubusercontent.com/RianGoossens/bananas-against-humanity/main/docs/changelog/v1.2.0/leader-game.jpg" alt="The leader's phone during the game" width="250">
+
 **Slideshow at the end**
 
 - After the podium and the audience prize, the laptop shows every picture of the game in random order, until you start a new game.
+
+<img src="https://raw.githubusercontent.com/RianGoossens/bananas-against-humanity/main/docs/changelog/v1.2.0/slideshow.jpg" alt="The slideshow on the laptop, with the original photo in the corner" width="600">
 
 **When the OpenRouter credit runs out**
 
 - The game now pauses and says so, instead of asking for another prompt. Nobody loses what they wrote: it goes on by itself once there is credit again. This also works when the spending limit of your key is reached.
 - The laptop and the leader see a warning beforehand when there is too little credit for the rest of the game.
+
+<img src="https://raw.githubusercontent.com/RianGoossens/bananas-against-humanity/main/docs/changelog/v1.2.0/credit-laptop.jpg" alt="The laptop says that the credit has run out" width="600">
+<img src="https://raw.githubusercontent.com/RianGoossens/bananas-against-humanity/main/docs/changelog/v1.2.0/credit-phone.jpg" alt="A phone says that the game is paused and the prompt is kept" width="200">
 
 **Fixed**
 

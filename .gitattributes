@@ -15,3 +15,4 @@ assets/**/*.wav filter=lfs diff=lfs merge=lfs -text
 CLAUDE.md export-ignore
 *.test.ts export-ignore
 scripts export-ignore
+docs export-ignore
